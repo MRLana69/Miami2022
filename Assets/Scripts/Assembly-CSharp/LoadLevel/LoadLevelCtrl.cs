@@ -186,8 +186,22 @@ namespace LoadLevel
 			float cacheTimestamp = Time.realtimeSinceStartup;
 			AssetBundleManager assetBundleManager = AssetBundleManager.Instance;
 			IEnumerator cacheCoroutine = assetBundleManager.CacheNeededAssetBundles();
-			while (cacheCoroutine.MoveNext())
+			while (true)
 			{
+				bool hasNext;
+				try
+				{
+					hasNext = cacheCoroutine.MoveNext();
+				}
+				catch (System.Exception exception)
+				{
+					UnityEngine.Debug.LogError("GJLOAD asset bundle caching failed; continuing startup: " + exception);
+					break;
+				}
+				if (!hasNext)
+				{
+					break;
+				}
 				if (Time.realtimeSinceStartup - cacheTimestamp >= 0.1f)
 				{
 					SetCurrentProgress((float)cacheCoroutine.Current, 0.1f / _loadSteps);
@@ -208,7 +222,25 @@ namespace LoadLevel
 				yield return null;
 			}
 			UnityEngine.Debug.Log("GJLOAD 4 cloud ok");
-			_asyncMerge = SceneManager.LoadSceneAsync(MergeLevelStartHelp.MERGE_SCENE_NAME_FOR_BUILDS, LoadSceneMode.Additive);
+			bool mergeLoadFailed = false;
+			try
+			{
+				_asyncMerge = SceneManager.LoadSceneAsync(MergeLevelStartHelp.MERGE_SCENE_NAME_FOR_BUILDS, LoadSceneMode.Additive);
+			}
+			catch (System.Exception exception)
+			{
+				UnityEngine.Debug.LogError("GJLOAD could not start Merge scene load: " + exception);
+				mergeLoadFailed = true;
+			}
+			if (mergeLoadFailed)
+			{
+				yield break;
+			}
+			if (_asyncMerge == null)
+			{
+				UnityEngine.Debug.LogError("GJLOAD LoadSceneAsync returned null for scene: " + MergeLevelStartHelp.MERGE_SCENE_NAME_FOR_BUILDS);
+				yield break;
+			}
 			StartCoroutine(Progress());
 		}
 
