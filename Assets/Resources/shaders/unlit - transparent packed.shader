@@ -82,4 +82,5 @@ void main()
 			ENDGLSL
 		}
 	}
+	Fallback "Unlit/Transparent"
 }

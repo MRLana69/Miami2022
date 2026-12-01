@@ -63,7 +63,7 @@ namespace InAppPurchase
 				_provider = new IOSPurchaseProvider();
 				break;
 			case RuntimePlatform.Android:
-				_provider = new AndroidPurchaseProvider();
+				_provider = new DisabledPurchaseProvider();
 				break;
 			case RuntimePlatform.OSXEditor:
 			case RuntimePlatform.WebGLPlayer:

@@ -9,3 +9,8 @@ Nenhuma compilação foi executada. Para abrir o projeto, use Unity 2022.3.62f3 
 O repositório não inclui arquivos Android `.aar`, `.jar` ou `.so` dos SDKs nativos. Há código para integrações de anúncios/Adverty, Google Sign-In e notificações. Recursos que dependam desses SDKs podem não funcionar até que as dependências corretas sejam restauradas e configuradas. Recursos online também podem depender de endpoints e credenciais do jogo original.
 
 O identificador de pacote é provisório e deve ser trocado por um identificador controlado pelo responsável pelo app antes de qualquer distribuição. Este preparo não confirma compilação, execução em dispositivo nem compatibilidade integral das integrações.
+
+
+## Desativado nesta preparação Android
+
+As compras reais e chamadas do Game Center foram desativadas no caminho Android. O projeto mantém essas funcionalidades separadas das demais plataformas. O shader transparente empacotado agora tem fallback para aparelhos que não suportem sua implementação OpenGL ES original.
