@@ -62,7 +62,7 @@ public class IngameShopItems : ScriptableObject
 		{
 			if (_instance == null)
 			{
-				_instance = Resources.Load<IngameShopItems>("Info/IngameShopItems");
+				_instance = Resources.Load<IngameShopItems>("info/IngameShopItems");
 			}
 			return _instance;
 		}

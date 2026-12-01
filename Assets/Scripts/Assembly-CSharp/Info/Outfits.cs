@@ -18,7 +18,7 @@ namespace Info
 			{
 				if (_instance == null)
 				{
-					_instance = Resources.Load<Outfits>("Info/Outfits");
+					_instance = Resources.Load<Outfits>("info/Outfits");
 				}
 				return _instance;
 			}

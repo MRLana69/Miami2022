@@ -204,7 +204,7 @@ namespace UI.Screens
 
 		protected GameObject InitializeCoinbox(UIWidget widgetAnchor, bool fundsEnabled, bool coinsEnabled, bool keysEnabled, float xOffset = 0f, float yOffset = 0f, float zOffset = 0f)
 		{
-			GameObject prefab = Resources.Load("Prefabs/DynamicLoad/CoinboxQuick") as GameObject;
+			GameObject prefab = Resources.Load("prefabs/dynamicload/CoinboxQuick") as GameObject;
 			GameObject gameObject = base.gameObject.AddChild(prefab);
 			CoinBoxSizer componentInChildren = gameObject.GetComponentInChildren<CoinBoxSizer>();
 			componentInChildren.Init(widgetAnchor, fundsEnabled, coinsEnabled, keysEnabled, xOffset, yOffset, zOffset);

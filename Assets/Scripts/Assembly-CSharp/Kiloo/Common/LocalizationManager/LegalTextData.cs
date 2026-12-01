@@ -36,7 +36,7 @@ namespace Kiloo.Common.LocalizationManager
 			{
 				if (_instance == null)
 				{
-					_instance = Resources.Load<LegalTextData>("Kiloo/LocalizationManager/LegalTextData");
+					_instance = Resources.Load<LegalTextData>("kiloo/localizationmanager/LegalTextData");
 					_instance.Load();
 				}
 				return _instance;

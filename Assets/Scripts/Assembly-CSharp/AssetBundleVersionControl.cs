@@ -20,7 +20,7 @@ public class AssetBundleVersionControl
 
 	private const string VERSION_INFO_FILE_NAME = "AssetBundleVersionInfo";
 
-	private const string ASSET_BUNDLE_MANIFESTS_RESOURCES_PATH = "AssetBundleManifests/";
+	private const string ASSET_BUNDLE_MANIFESTS_RESOURCES_PATH = "assetbundlemanifests/";
 
 	public const string DOWNLOADABLE_BUNDLE_DATA_FILENAME = "DownloadableAssetBundlesManifest";
 
@@ -387,7 +387,7 @@ public class AssetBundleVersionControl
 			LogError("No manifest folder found for platform: " + Application.platform);
 			return string.Empty;
 		}
-		string path = Path.Combine("AssetBundleManifests/", empty);
+		string path = Path.Combine(ASSET_BUNDLE_MANIFESTS_RESOURCES_PATH, empty);
 		return Path.Combine(path, filename);
 	}
 

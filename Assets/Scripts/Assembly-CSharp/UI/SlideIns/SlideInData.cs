@@ -49,7 +49,7 @@ namespace UI.SlideIns
 			{
 				if (_instance == null)
 				{
-					_instance = Resources.Load<SlideInData>("Info/SlideInData");
+					_instance = Resources.Load<SlideInData>("info/SlideInData");
 				}
 				return _instance;
 			}

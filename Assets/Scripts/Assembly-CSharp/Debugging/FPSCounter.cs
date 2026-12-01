@@ -82,7 +82,7 @@ namespace Debugging
 
 		public static FPSCounter Create(GameObject anchor)
 		{
-			GameObject prefab = Resources.Load("Prefabs/Special/FpsCounter", typeof(GameObject)) as GameObject;
+			GameObject prefab = Resources.Load("prefabs/special/FpsCounter", typeof(GameObject)) as GameObject;
 			GameObject gameObject = anchor.AddChild(prefab);
 			FPSCounter componentInChildren = gameObject.GetComponentInChildren<FPSCounter>();
 			componentInChildren._prefabInstanceRoot = gameObject;

@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Threading;
 using Kiloo.Common.Extensions;
 using Kiloo.Common.Utility;
+using Kiloo.Google;
 using UnityEngine;
 
 namespace Authentication.Internal
@@ -80,7 +81,10 @@ namespace Authentication.Internal
 			switch (Application.platform)
 			{
 			case RuntimePlatform.Android:
-				_service = new GoogleLogin();
+				if (GoogleSignInPlugin.isSupported)
+				{
+					_service = new GoogleLogin();
+				}
 				break;
 			case RuntimePlatform.IPhonePlayer:
 				_service = new GameCenterLogin();

@@ -214,7 +214,7 @@ namespace UI
 			{
 				if (_instance == null)
 				{
-					_instance = Resources.Load<ColorData>("Info/ColorData");
+					_instance = Resources.Load<ColorData>("info/ColorData");
 				}
 				return _instance;
 			}

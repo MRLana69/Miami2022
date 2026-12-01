@@ -42,7 +42,21 @@ namespace Kiloo.Google.Internal
 
 		public static bool IsSupported()
 		{
-			return Application.platform == RuntimePlatform.Android;
+			if (Application.platform != RuntimePlatform.Android)
+			{
+				return false;
+			}
+			try
+			{
+				using (AndroidJavaClass androidJavaClass = new AndroidJavaClass("com.kiloo.google.GoogleSignInPlugin"))
+				{
+					return true;
+				}
+			}
+			catch (AndroidJavaException)
+			{
+				return false;
+			}
 		}
 
 		public static GoogleSignInBridge Create()

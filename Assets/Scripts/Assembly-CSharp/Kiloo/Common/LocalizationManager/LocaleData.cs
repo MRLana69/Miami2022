@@ -37,7 +37,7 @@ namespace Kiloo.Common.LocalizationManager
 			{
 				if (_instance == null)
 				{
-					_instance = Resources.Load<LocaleData>("Kiloo/LocalizationManager/LocaleData");
+					_instance = Resources.Load<LocaleData>("kiloo/localizationmanager/LocaleData");
 					_instance.Load();
 				}
 				return _instance;

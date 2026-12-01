@@ -24,7 +24,7 @@ namespace Info
 		{
 			get
 			{
-				return _instance ?? (_instance = Resources.Load<WelcomePopupTheme>("Info/WelcomePopupTheme"));
+				return _instance ?? (_instance = Resources.Load<WelcomePopupTheme>("info/WelcomePopupTheme"));
 			}
 		}
 

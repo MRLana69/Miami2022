@@ -45,7 +45,7 @@ namespace Debugging
 
 		public static FreeMemoryStatus Create(GameObject anchor)
 		{
-			GameObject prefab = Resources.Load("Prefabs/Special/FreeMemoryStatus", typeof(GameObject)) as GameObject;
+			GameObject prefab = Resources.Load("prefabs/special/FreeMemoryStatus", typeof(GameObject)) as GameObject;
 			GameObject gameObject = anchor.AddChild(prefab);
 			FreeMemoryStatus componentInChildren = gameObject.GetComponentInChildren<FreeMemoryStatus>();
 			componentInChildren._prefabInstanceRoot = gameObject;

@@ -51,7 +51,7 @@ namespace WeeklyHunt
 			{
 				if (_instance == null)
 				{
-					_instance = Resources.Load<PrizeIconPrefabData>("Info/PrizeIconPrefabData");
+					_instance = Resources.Load<PrizeIconPrefabData>("info/PrizeIconPrefabData");
 				}
 				return _instance;
 			}

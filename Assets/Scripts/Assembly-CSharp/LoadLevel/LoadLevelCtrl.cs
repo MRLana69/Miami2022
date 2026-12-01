@@ -186,6 +186,7 @@ namespace LoadLevel
 			float cacheTimestamp = Time.realtimeSinceStartup;
 			AssetBundleManager assetBundleManager = AssetBundleManager.Instance;
 			IEnumerator cacheCoroutine = assetBundleManager.CacheNeededAssetBundles();
+			bool cacheFailed = false;
 			while (true)
 			{
 				bool hasNext;
@@ -195,6 +196,7 @@ namespace LoadLevel
 				}
 				catch (System.Exception exception)
 				{
+					cacheFailed = true;
 					UnityEngine.Debug.LogError("GJLOAD asset bundle caching failed; continuing startup: " + exception);
 					break;
 				}
@@ -207,6 +209,29 @@ namespace LoadLevel
 					SetCurrentProgress((float)cacheCoroutine.Current, 0.1f / _loadSteps);
 					yield return null;
 					cacheTimestamp = Time.realtimeSinceStartup;
+				}
+			}
+			if (cacheFailed)
+			{
+				try
+				{
+					System.IDisposable cacheEnumerator = cacheCoroutine as System.IDisposable;
+					if (cacheEnumerator != null)
+					{
+						cacheEnumerator.Dispose();
+					}
+				}
+				catch (System.Exception exception)
+				{
+					UnityEngine.Debug.LogError("GJLOAD failed to dispose asset bundle cache iterator: " + exception);
+				}
+				try
+				{
+					AssetBundleCache.EndBulkCaching();
+				}
+				catch (System.Exception exception)
+				{
+					UnityEngine.Debug.LogError("GJLOAD failed to finalize asset bundle cache: " + exception);
 				}
 			}
 			UnityEngine.Debug.Log("GJLOAD 3 bundles");

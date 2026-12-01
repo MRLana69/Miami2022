@@ -82,7 +82,7 @@ namespace Kiloo.Common.Performance
 		private static Dictionary<string, int> LoadGPUScores()
 		{
 			_gpuScores = new Dictionary<string, int>();
-			TextAsset textAsset = Resources.Load<TextAsset>("Kiloo/Performance/AndroidGPUScores");
+			TextAsset textAsset = Resources.Load<TextAsset>("kiloo/performance/AndroidGPUScores");
 			string[] array = textAsset.text.Split(new char[1] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
 			foreach (string text in array)
 			{

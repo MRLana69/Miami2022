@@ -198,7 +198,7 @@ namespace SYBO.Subway.Routes.Builders
 			IConstrainingRouteBuilder builderConstrainingStartAt = GetBuilderConstrainingStartAt(spawnedLeadingEdgeGamePositionZ);
 			if (section.LengthMin != section.LengthMax)
 			{
-				SDebug.LogErrorFormat(base.Route, "{0} CanSpawnSection() - default route sections should not have varying min/max lengths {1]/{2}. Make sure to not have random number of Mid chunks.", base.Route.name, section.LengthMin, section.LengthMax);
+				SDebug.LogErrorFormat(base.Route, "{0} CanSpawnSection() - default route sections should not have varying min/max lengths {1}/{2}. Make sure to not have random number of Mid chunks.", base.Route.name, section.LengthMin, section.LengthMax);
 			}
 			int num = builderConstrainingStartAt.ConstraintEndZ - spawnedLeadingEdgeGamePositionZ;
 			bool flag2 = section.LengthMin <= num;
