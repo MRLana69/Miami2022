@@ -49,6 +49,8 @@ namespace LoadLevel
 
 		private const float CACHING_TIME_BUDGET = 0.1f;
 
+		private const float CLOUD_STARTUP_TIMEOUT = 30f;
+
 		private readonly string[] _standardTipArray = new string[35]
 		{
 			"LOADING_TIP_01", "LOADING_TIP_02", "LOADING_TIP_03", "LOADING_TIP_04", "LOADING_TIP_05", "LOADING_TIP_06", "LOADING_TIP_07", "LOADING_TIP_08", "LOADING_TIP_10", "LOADING_TIP_11",
@@ -195,8 +197,14 @@ namespace LoadLevel
 			}
 			UnityEngine.Debug.Log("GJLOAD 3 bundles");
 			MarkProgress();
+			float cloudStartupTimestamp = Time.realtimeSinceStartup;
 			while (Application.platform != RuntimePlatform.WebGLPlayer && (!CloudSave.initializedAtStartup || AppRefreshHandler.refreshInProgress))
 			{
+				if (Time.realtimeSinceStartup - cloudStartupTimestamp >= CLOUD_STARTUP_TIMEOUT)
+				{
+					UnityEngine.Debug.LogWarning("GJLOAD cloud startup timed out; continuing to Merge. CloudSave initialized=" + CloudSave.initializedAtStartup + ", refresh in progress=" + AppRefreshHandler.refreshInProgress);
+					break;
+				}
 				yield return null;
 			}
 			UnityEngine.Debug.Log("GJLOAD 4 cloud ok");
