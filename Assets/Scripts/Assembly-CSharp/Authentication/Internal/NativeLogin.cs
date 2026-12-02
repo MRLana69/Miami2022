@@ -83,7 +83,15 @@ namespace Authentication.Internal
 			case RuntimePlatform.Android:
 				if (GoogleSignInPlugin.isSupported)
 				{
-					_service = new GoogleLogin();
+					try
+					{
+						_service = new GoogleLogin();
+					}
+					catch (Exception exception)
+					{
+						LogError("Google Sign-In is unavailable; continuing without native login: " + exception);
+						_service = null;
+					}
 				}
 				break;
 			case RuntimePlatform.IPhonePlayer:

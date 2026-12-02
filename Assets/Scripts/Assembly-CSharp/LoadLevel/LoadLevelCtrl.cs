@@ -49,7 +49,8 @@ namespace LoadLevel
 
 		private const float CACHING_TIME_BUDGET = 0.1f;
 
-		private const float CLOUD_STARTUP_TIMEOUT = 30f;
+		// CloudSave is optional for local play and must not hold the loading screen indefinitely.
+		private const float CLOUD_STARTUP_TIMEOUT = 8f;
 
 		private readonly string[] _standardTipArray = new string[35]
 		{

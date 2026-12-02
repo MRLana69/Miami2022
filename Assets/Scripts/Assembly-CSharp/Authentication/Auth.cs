@@ -167,10 +167,9 @@ namespace Authentication
 			{
 				return null;
 			}
-			bool flag = UserSave.nativeLoginCanceledVersion == 1;
-			bool cloudSaveOptedOut = PreferencesSave.cloudSaveOptedOut;
 			bool allowSilentSignIn = !userActivated;
-			bool allowSignInPrompt = userActivated || (!flag && !cloudSaveOptedOut);
+			// Do not interrupt startup with an account picker; only prompt after an explicit user action.
+			bool allowSignInPrompt = userActivated;
 			return CoroutineUtil.StartCoroutine(instance.InitRoutine(allowSilentSignIn, allowSignInPrompt));
 		}
 
