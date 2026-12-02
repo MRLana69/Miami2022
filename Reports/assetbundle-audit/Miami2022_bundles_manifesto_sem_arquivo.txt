@@ -1,0 +1,7 @@
+Nomes presentes no manifesto Shipped Android, mas sem arquivo .bytes em Assets/Resources/assetbundles/
+graffiticharacter_tex_low.bytes (versão 2)
+graffitigirl_outfit1_tex_low.bytes (versão 2)
+hong_kong_outfit1_tex_low.bytes (versão 3)
+hong_kong_tex_low.bytes (versão 3)
+neworleans_outfit1_tex_low.bytes (versão 3)
+neworleans_tex_low.bytes (versão 3)
