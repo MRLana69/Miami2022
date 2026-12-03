@@ -1,179 +1,281 @@
 using System;
+using System.Diagnostics;
+using System.Threading;
+using Data.Save;
+using JetBrains.Annotations;
+using Missions;
+using UI;
 using UnityEngine;
 
 public class FriendHelperCrew : MonoBehaviour
 {
-	private const string PROGRESS_STRING = "{0} / {1} runs";
+	[DebuggerBrowsable(DebuggerBrowsableState.Never)]
+	private static Action<int> OnFriendCoinsReceived__BackingField;
 
-	private const int RUNS_TO_COLLECT = 50;
+	[SerializeField]
+	private GameObject _collectButton;
 
-	private const int REWARD_MIN = 50;
+	[SerializeField]
+	private UILabel _collectButtonLabel;
 
-	private const int REWARD_MAX = 350;
+	[SerializeField]
+	private GameObject _progress;
 
-	private const string DUMMY_FRIEND_NAME = "Friend Bonus";
+	[SerializeField]
+	private UILabel _friendName;
 
-	public GameObject collectButtonPrefab;
+	[SerializeField]
+	private UITexture _friendPicture;
 
-	public GameObject progressPrefab;
+	[SerializeField]
+	private UISprite _friendBackground;
 
-	public UILabel friendName;
+	[SerializeField]
+	private FriendCrewPokeHelper _pokeHelper;
 
-	public UITexture friendPicture;
+	[SerializeField]
+	private Texture2D _dummyImage;
 
-	public UISlicedSprite friendBackground;
+	[SerializeField]
+	private Texture2D _dummyFriendImage;
 
-	public FriendCrewPokeHelper pokeHelper;
-
-	private GameObject _collectionIndicator;
-
-	public Texture2D dummyImage;
-
-	private bool _imageSet;
+	[SerializeField]
+	private UISprite _coinpouchSprite;
 
 	private Friend _friend;
 
-	private bool _initialized;
+	private CollectCoinsDummy _dummyFriend;
+
+	private const int RUNS_TO_COLLECT = 25;
+
+	private const int REWARD_MIN = 250;
+
+	private const int REWARD_MAX = 350;
+
+	private readonly Color32 CELL_BACKGROUND_COLOR_CLEAR = new Color32(184, 215, 237, 127);
+
+	private readonly Color32 CELL_BACKGROUND_COLOR_DARK = new Color32(120, 170, 206, 127);
+
+	private readonly Vector3 COLLECT_POSITION = new Vector3(75f, -22f, 0f);
 
 	private bool _isDummyFriend;
 
-	public Texture2D dummyFriendImage;
+	private bool _hasAddedFriendUpdateHandler;
 
-	public void InitDummyFriend(bool collectible, bool backgroundActive = false)
+	public static event Action<int> OnFriendCoinsReceived
 	{
+		add
+		{
+			Action<int> action = OnFriendCoinsReceived__BackingField;
+			Action<int> action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref OnFriendCoinsReceived__BackingField, (Action<int>)Delegate.Combine(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+		remove
+		{
+			Action<int> action = OnFriendCoinsReceived__BackingField;
+			Action<int> action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref OnFriendCoinsReceived__BackingField, (Action<int>)Delegate.Remove(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+	}
+
+	public void InitDummyFriend(CollectCoinsDummy dummyFriend, bool backgroundActive = false)
+	{
+		if (!SocialManager.instance.facebookIsLoggedIn)
+		{
+			_coinpouchSprite.spriteName = "ic_lock";
+		}
 		_isDummyFriend = true;
+		_dummyFriend = dummyFriend;
 		if (!backgroundActive)
 		{
-			friendBackground.alpha = 0f;
+			_friendBackground.color = CELL_BACKGROUND_COLOR_CLEAR;
 		}
 		else
 		{
-			friendBackground.alpha = 0.2f;
+			_friendBackground.color = CELL_BACKGROUND_COLOR_DARK;
 		}
-		friendName.text = "Friend Bonus";
-		friendPicture.material = new Material(Shader.Find("Unlit/Transparent Colored"));
-		friendPicture.material.mainTexture = dummyFriendImage;
-		_imageSet = true;
-		GameObject gameObject;
-		if (collectible)
+		if (!Strings.IsMapped(dummyFriend.name))
 		{
-			gameObject = NGUITools.AddChild(base.gameObject, collectButtonPrefab);
-			gameObject.GetComponent<UIButtonMessage>().target = base.gameObject;
-			_collectionIndicator = gameObject;
-			pokeHelper.DeactivatePoke();
+			dummyFriend.AssignRandomDummyFriendName();
 		}
-		else
+		_friendName.text = Strings.Get(dummyFriend.name);
+		_friendName.color = ColorData.instance.midnight;
+		_friendPicture.mainTexture = _dummyFriendImage;
+		_friendPicture.shader = Shader.Find("Unlit/Transparent Colored (AlphaClip)");
+		if (!dummyFriend.hasBeenCollected)
 		{
-			gameObject = NGUITools.AddChild(base.gameObject, progressPrefab);
-			FriendProgressHelper component = gameObject.GetComponent<FriendProgressHelper>();
-			component.label.text = string.Format("{0} / {1} runs", 0, 50);
-			component.slider.sliderValue = 0f;
-			pokeHelper.DeactivatePoke();
+			_progress.SetActive(false);
+			_collectButton.SetActive(true);
+			_collectButtonLabel.text = Strings.Get("TOPRUN_COLLECT_BUTTON_TITLE");
+			_collectButton.GetComponent<UIButtonMessage>().target = base.gameObject;
+			_collectButton.transform.localPosition = COLLECT_POSITION;
+			_pokeHelper.DeactivatePoke();
+			return;
 		}
-		_collectionIndicator = gameObject;
-		_initialized = true;
+		_progress.SetActive(true);
+		_collectButton.SetActive(false);
+		FriendProgressHelper component = _progress.GetComponent<FriendProgressHelper>();
+		if (dummyFriend.fakeProgress > 25)
+		{
+			dummyFriend.fakeProgress -= 25;
+		}
+		component.label.text = string.Format(Strings.Get("TOPRUN_COLLECT_PROGRESS"), dummyFriend.fakeProgress, 25);
+		component.slider.value = (float)dummyFriend.fakeProgress / 25f;
+		_pokeHelper.DeactivatePoke();
 	}
 
 	public void InitFriend(Friend friend, bool backgroundActive = false)
 	{
+		if (!SocialManager.instance.facebookIsLoggedIn && !SocialManager.instance.gamecenterIsLoggedIn)
+		{
+			_coinpouchSprite.spriteName = "ic_lock";
+		}
+		_isDummyFriend = false;
 		_friend = friend;
 		if (!backgroundActive)
 		{
-			friendBackground.alpha = 0f;
+			_friendBackground.color = CELL_BACKGROUND_COLOR_CLEAR;
 		}
 		else
 		{
-			friendBackground.alpha = 0.2f;
+			_friendBackground.color = CELL_BACKGROUND_COLOR_DARK;
 		}
-		friendName.text = _friend.name;
-		friendPicture.material = new Material(Shader.Find("Unlit/Transparent Colored"));
+		_friendName.text = _friend.name;
+		_friendName.color = ColorData.instance.midnight;
 		if (_friend.image != null)
 		{
-			friendPicture.material.mainTexture = _friend.image;
-			_imageSet = true;
+			_friendPicture.mainTexture = _friend.image;
 		}
 		else
 		{
-			friendPicture.material.mainTexture = dummyImage;
+			_friendPicture.mainTexture = _dummyImage;
 		}
-		GameObject gameObject;
-		if (_friend.gamesToCashIn >= 50)
+		_friendPicture.shader = Shader.Find("Unlit/Transparent Colored (AlphaClip)");
+		_friend.updated += OnFriendUpdatedHandler;
+		_hasAddedFriendUpdateHandler = true;
+		if (_friend.gamesToCashIn >= 25)
 		{
-			gameObject = NGUITools.AddChild(base.gameObject, collectButtonPrefab);
-			gameObject.GetComponent<UIButtonMessage>().target = base.gameObject;
-			_collectionIndicator = gameObject;
-			pokeHelper.DeactivatePoke();
+			_progress.SetActive(false);
+			_collectButton.SetActive(true);
+			_collectButtonLabel.text = Strings.Get("TOPRUN_COLLECT_BUTTON_TITLE");
+			_collectButton.GetComponent<UIButtonMessage>().target = base.gameObject;
+			_collectButton.transform.localPosition = COLLECT_POSITION;
+			_pokeHelper.DeactivatePoke();
+			return;
+		}
+		_progress.SetActive(true);
+		_collectButton.SetActive(false);
+		FriendProgressHelper component = _progress.GetComponent<FriendProgressHelper>();
+		component.label.text = string.Format(Strings.Get("TOPRUN_COLLECT_PROGRESS"), Mathf.Clamp(_friend.gamesToCashIn, 0, 25), 25);
+		component.slider.value = (float)_friend.gamesToCashIn / 25f;
+		if (friend.shouldBePoked)
+		{
+			_pokeHelper.ActivatePoke(friend);
+			return;
+		}
+		if (_friend.status.lastPokeTime == DateTime.MinValue)
+		{
+			SocialManager.instance.SetPokeFirstTime(_friend);
+		}
+		_pokeHelper.DeactivatePoke();
+	}
+
+	[UsedImplicitly]
+	public void CollectReward()
+	{
+		OnboardingSave.hasCollectedFromFriends = true;
+		if (_isDummyFriend)
+		{
+			int num = PayoutAndReturnReward();
+			_progress.SetActive(true);
+			_collectButton.SetActive(false);
+			FriendProgressHelper component = _progress.GetComponent<FriendProgressHelper>();
+			component.label.text = string.Format(Strings.Get("TOPRUN_COLLECT_PROGRESS"), 0, 25);
+			component.slider.value = 0f;
+			UIScreenController.Instance.SpawnCollectText(component.GetCoinPouchGlobalPosition(), num.ToString());
+			_dummyFriend.hasBeenCollected = true;
+			SaveManager.Save();
+		}
+		else if (_friend != null)
+		{
+			MissionsManager.Instance.PlayerDidThis(MissionTarget.CollectCoinPouch);
+			SocialManager.instance.CollectFriendReward(_friend);
+			int num2 = PayoutAndReturnReward();
+			_progress.SetActive(true);
+			_collectButton.SetActive(false);
+			FriendProgressHelper component2 = _progress.GetComponent<FriendProgressHelper>();
+			component2.label.text = string.Format(Strings.Get("TOPRUN_COLLECT_PROGRESS"), _friend.gamesToCashIn, 25);
+			component2.slider.value = (float)_friend.gamesToCashIn / 25f;
+			UIScreenController.Instance.SpawnCollectText(component2.GetCoinPouchGlobalPosition(), num2.ToString());
+			SaveManager.Save();
+			Flurry.LogEvent("Friend reward collect");
 		}
 		else
 		{
-			gameObject = NGUITools.AddChild(base.gameObject, progressPrefab);
-			FriendProgressHelper component = gameObject.GetComponent<FriendProgressHelper>();
-			component.label.text = string.Format("{0} / {1} runs", Mathf.Clamp(_friend.gamesToCashIn, 0, 50), 50);
-			component.slider.sliderValue = (float)_friend.gamesToCashIn / 50f;
-			if ((DateTime.UtcNow - _friend.status.lastPokeTime).Days > 0)
+			SDebug.LogError("FriendHelperCrew.CollectReward called for non-dummy friend, but _friend is not set", this);
+		}
+	}
+
+	private int PayoutAndReturnReward()
+	{
+		int num = UnityEngine.Random.Range(250, 350);
+		InventorySave.IncreaseCoins(num, "FriendReward");
+		Stat.CoinsFriends.AddValue(num);
+		if (OnFriendCoinsReceived__BackingField != null)
+		{
+			OnFriendCoinsReceived__BackingField(num);
+		}
+		return num;
+	}
+
+	public void Refresh()
+	{
+		OnFriendUpdatedHandler();
+	}
+
+	private void OnFriendUpdatedHandler()
+	{
+		if (_friend != null)
+		{
+			if (_friend.image != null)
 			{
-				if (_friend.status.lastPokeTime == DateTime.MinValue)
-				{
-					SocialManager.instance.SetPokeFirstTime(_friend);
-					pokeHelper.DeactivatePoke();
-				}
-				else
-				{
-					pokeHelper.ActivatePoke(_friend);
-				}
+				_friendPicture.mainTexture = _friend.image;
+			}
+			if (!string.IsNullOrEmpty(_friend.name) && _friendName != null)
+			{
+				_friendName.text = _friend.name;
+				_friendName.color = ColorData.instance.midnight;
+			}
+		}
+		else
+		{
+			SDebug.LogError("FriendHelperCrew.OnFriendUpdatedHandler called but _friend is not set", this);
+		}
+	}
+
+	private void OnDestroy()
+	{
+		if (_hasAddedFriendUpdateHandler)
+		{
+			if (_friend != null)
+			{
+				_friend.updated -= OnFriendUpdatedHandler;
+				_hasAddedFriendUpdateHandler = false;
 			}
 			else
 			{
-				pokeHelper.DeactivatePoke();
+				SDebug.LogError("FriendHelperCrew.OnDestroy called but _friend is not set and we have a handler to remove", this);
 			}
-		}
-		_collectionIndicator = gameObject;
-		_initialized = true;
-	}
-
-	public void CollectReward()
-	{
-		if (_isDummyFriend)
-		{
-			Debug.Log("Collecting reward from dummy friend");
-			int num = UnityEngine.Random.Range(50, 350);
-			PlayerInfo.Instance.amountOfCoins += num;
-			NGUITools.SetActive(_collectionIndicator, false);
-			UnityEngine.Object.Destroy(_collectionIndicator);
-			_collectionIndicator = NGUITools.AddChild(base.gameObject, progressPrefab);
-			FriendProgressHelper component = _collectionIndicator.GetComponent<FriendProgressHelper>();
-			component.label.text = string.Format("{0} / {1} runs", 0, 50);
-			component.slider.sliderValue = 0f;
-			UIScreenController.Instance.SpawnCollectText(component.GetCoinPouchGlobalPosition(), num.ToString());
-			PlayerInfo.Instance.dummyFriendCollected = true;
-			PlayerInfo.Instance.SaveIfDirty();
-		}
-		else
-		{
-			Debug.Log("Collecting reward");
-			Missions.Instance.PlayerDidThis(Missions.MissionTarget.CollectCoinPouch);
-			SocialManager.instance.CollectFriendReward(_friend);
-			int num2 = UnityEngine.Random.Range(50, 350);
-			PlayerInfo.Instance.amountOfCoins += num2;
-			NGUITools.SetActive(_collectionIndicator, false);
-			UnityEngine.Object.Destroy(_collectionIndicator);
-			_collectionIndicator = NGUITools.AddChild(base.gameObject, progressPrefab);
-			FriendProgressHelper component2 = _collectionIndicator.GetComponent<FriendProgressHelper>();
-			component2.label.text = string.Format("{0} / {1} runs", _friend.gamesToCashIn, 50);
-			component2.slider.sliderValue = _friend.gamesToCashIn / 50;
-			UIScreenController.Instance.SpawnCollectText(component2.GetCoinPouchGlobalPosition(), num2.ToString());
-			PlayerInfo.Instance.SaveIfDirty();
-			SocialManager.instance.Save();
-			Flurry.LogEvent("Friend reward collect");
-		}
-	}
-
-	private void Update()
-	{
-		if (_initialized && !_imageSet && _friend.image != null)
-		{
-			friendPicture.material.mainTexture = _friend.image;
-			_imageSet = true;
 		}
 	}
 }

@@ -1,30 +1,35 @@
+using System;
 using UnityEngine;
 
 public class BragButtonHelper : MonoBehaviour
 {
-	public UISlicedSprite fill;
+	private UIButtonOverlayOff uiButtonOverlayOff;
 
-	private Color activeColor = new Color(26f / 51f, 40f / 51f, 9f / 85f, 1f);
-
-	private Color inactiveColor = new Color(0.8f, 0.8f, 0.8f, 1f);
-
-	[HideInInspector]
+	[NonSerialized]
 	public bool buttonEnabled;
 
 	public void EnableButton()
 	{
+		if (uiButtonOverlayOff == null)
+		{
+			uiButtonOverlayOff = GetComponent<UIButtonOverlayOff>();
+		}
 		NGUITools.AddWidgetCollider(base.gameObject);
-		fill.color = activeColor;
+		uiButtonOverlayOff.GoToNormalState();
 		buttonEnabled = true;
 	}
 
 	public void DisableButton()
 	{
+		if (uiButtonOverlayOff == null)
+		{
+			uiButtonOverlayOff = GetComponent<UIButtonOverlayOff>();
+		}
 		if (base.gameObject.GetComponent<Collider>() != null)
 		{
-			Object.Destroy(base.gameObject.GetComponent<Collider>());
+			UnityEngine.Object.Destroy(base.gameObject.GetComponent<Collider>());
 		}
-		fill.color = inactiveColor;
+		uiButtonOverlayOff.GoToNotAvailableState();
 		buttonEnabled = false;
 	}
 }

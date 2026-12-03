@@ -1,4 +1,3 @@
-using System;
 using UnityEngine;
 
 [AddComponentMenu("NGUI/Interaction/Saved Option")]
@@ -8,7 +7,9 @@ public class UISavedOption : MonoBehaviour
 
 	private UIPopupList mList;
 
-	private UICheckbox mCheck;
+	private UIToggle mCheck;
+
+	private UIProgressBar mSlider;
 
 	private string key
 	{
@@ -21,80 +22,86 @@ public class UISavedOption : MonoBehaviour
 	private void Awake()
 	{
 		mList = GetComponent<UIPopupList>();
-		mCheck = GetComponent<UICheckbox>();
-		if (mList != null)
-		{
-			UIPopupList uIPopupList = mList;
-			uIPopupList.onSelectionChange = (UIPopupList.OnSelectionChange)Delegate.Combine(uIPopupList.onSelectionChange, new UIPopupList.OnSelectionChange(SaveSelection));
-		}
-		if (mCheck != null)
-		{
-			UICheckbox uICheckbox = mCheck;
-			uICheckbox.onStateChange = (UICheckbox.OnStateChange)Delegate.Combine(uICheckbox.onStateChange, new UICheckbox.OnStateChange(SaveState));
-		}
-	}
-
-	private void OnDestroy()
-	{
-		if (mList != null)
-		{
-			UIPopupList uIPopupList = mList;
-			uIPopupList.onSelectionChange = (UIPopupList.OnSelectionChange)Delegate.Remove(uIPopupList.onSelectionChange, new UIPopupList.OnSelectionChange(SaveSelection));
-		}
+		mCheck = GetComponent<UIToggle>();
+		mSlider = GetComponent<UIProgressBar>();
 	}
 
 	private void OnEnable()
 	{
-		string text = PlayerPrefs.GetString(key);
-		if (string.IsNullOrEmpty(text))
-		{
-			return;
-		}
 		if (mList != null)
 		{
-			mList.selection = text;
+			EventDelegate.Add(mList.onChange, SaveSelection);
+			string value = PlayerPrefs.GetString(key);
+			if (!string.IsNullOrEmpty(value))
+			{
+				mList.value = value;
+			}
 			return;
 		}
 		if (mCheck != null)
 		{
-			mCheck.isChecked = text == "true";
+			EventDelegate.Add(mCheck.onChange, SaveState);
+			mCheck.value = PlayerPrefs.GetInt(key, mCheck.startsActive ? 1 : 0) != 0;
 			return;
 		}
-		UICheckbox[] componentsInChildren = GetComponentsInChildren<UICheckbox>();
+		if (mSlider != null)
+		{
+			EventDelegate.Add(mSlider.onChange, SaveProgress);
+			mSlider.value = PlayerPrefs.GetFloat(key, mSlider.value);
+			return;
+		}
+		string text = PlayerPrefs.GetString(key);
+		UIToggle[] componentsInChildren = GetComponentsInChildren<UIToggle>(true);
 		int i = 0;
 		for (int num = componentsInChildren.Length; i < num; i++)
 		{
-			UICheckbox uICheckbox = componentsInChildren[i];
-			uICheckbox.isChecked = uICheckbox.name == text;
+			UIToggle uIToggle = componentsInChildren[i];
+			uIToggle.value = uIToggle.name == text;
 		}
 	}
 
 	private void OnDisable()
 	{
-		if (!(mCheck == null) || !(mList == null))
+		if (mCheck != null)
 		{
+			EventDelegate.Remove(mCheck.onChange, SaveState);
 			return;
 		}
-		UICheckbox[] componentsInChildren = GetComponentsInChildren<UICheckbox>();
+		if (mList != null)
+		{
+			EventDelegate.Remove(mList.onChange, SaveSelection);
+			return;
+		}
+		if (mSlider != null)
+		{
+			EventDelegate.Remove(mSlider.onChange, SaveProgress);
+			return;
+		}
+		UIToggle[] componentsInChildren = GetComponentsInChildren<UIToggle>(true);
 		int i = 0;
 		for (int num = componentsInChildren.Length; i < num; i++)
 		{
-			UICheckbox uICheckbox = componentsInChildren[i];
-			if (uICheckbox.isChecked)
+			UIToggle uIToggle = componentsInChildren[i];
+			if (uIToggle.value)
 			{
-				SaveSelection(uICheckbox.name);
+				PlayerPrefs.SetString(key, uIToggle.name);
 				break;
 			}
 		}
 	}
 
-	private void SaveSelection(string selection)
+	public void SaveSelection()
 	{
-		PlayerPrefs.SetString(key, selection);
+		PlayerPrefs.SetString(key, UIPopupList.current.value);
 	}
 
-	private void SaveState(bool state)
+	public void SaveState()
 	{
-		PlayerPrefs.SetString(key, (!state) ? "false" : "true");
+		PlayerPrefs.SetInt(key, UIToggle.current.value ? 1 : 0);
+	}
+
+	public void SaveProgress()
+	{
+		PlayerPrefs.SetFloat(key, UIProgressBar.current.value);
 	}
 }

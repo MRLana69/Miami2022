@@ -1,60 +1,77 @@
 using UnityEngine;
 
-[AddComponentMenu("NGUI/UI/Localize")]
+[ExecuteInEditMode]
 [RequireComponent(typeof(UIWidget))]
+[AddComponentMenu("NGUI/UI/Localize")]
 public class UILocalize : MonoBehaviour
 {
 	public string key;
 
-	private string mLanguage;
-
 	private bool mStarted;
 
-	private void OnLocalize(Localization loc)
+	public string value
 	{
-		if (mLanguage != loc.currentLanguage)
+		set
 		{
-			Localize();
+			if (string.IsNullOrEmpty(value))
+			{
+				return;
+			}
+			UIWidget component = GetComponent<UIWidget>();
+			UILabel uILabel = component as UILabel;
+			UISprite uISprite = component as UISprite;
+			if (uILabel != null)
+			{
+				UIInput uIInput = NGUITools.FindInParents<UIInput>(uILabel.gameObject);
+				if (uIInput != null && uIInput.label == uILabel)
+				{
+					uIInput.defaultText = value;
+				}
+				else
+				{
+					uILabel.text = value;
+				}
+			}
+			else if (uISprite != null)
+			{
+				UIButton uIButton = NGUITools.FindInParents<UIButton>(uISprite.gameObject);
+				if (uIButton != null && uIButton.tweenTarget == uISprite.gameObject)
+				{
+					uIButton.normalSprite = value;
+				}
+				uISprite.spriteName = value;
+				uISprite.MakePixelPerfect();
+			}
 		}
 	}
 
 	private void OnEnable()
 	{
-		if (mStarted && Localization.instance != null)
+		if (mStarted)
 		{
-			Localize();
+			OnLocalize();
 		}
 	}
 
 	private void Start()
 	{
 		mStarted = true;
-		if (Localization.instance != null)
-		{
-			Localize();
-		}
+		OnLocalize();
 	}
 
-	public void Localize()
+	private void OnLocalize()
 	{
-		Localization instance = Localization.instance;
-		UIWidget component = GetComponent<UIWidget>();
-		UILabel uILabel = component as UILabel;
-		UISprite uISprite = component as UISprite;
-		if (string.IsNullOrEmpty(mLanguage) && string.IsNullOrEmpty(key) && uILabel != null)
+		if (string.IsNullOrEmpty(key))
 		{
-			key = uILabel.text;
+			UILabel component = GetComponent<UILabel>();
+			if (component != null)
+			{
+				key = component.text;
+			}
 		}
-		string text = ((!string.IsNullOrEmpty(key)) ? instance.Get(key) : instance.Get(component.name));
-		if (uILabel != null)
+		if (!string.IsNullOrEmpty(key))
 		{
-			uILabel.text = text;
+			value = Localization.Get(key);
 		}
-		else if (uISprite != null)
-		{
-			uISprite.spriteName = text;
-			uISprite.MakePixelPerfect();
-		}
-		mLanguage = instance.currentLanguage;
 	}
 }

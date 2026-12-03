@@ -1,18 +1,12 @@
 using System;
-using System.Collections.Generic;
+using System.Diagnostics;
+using System.Threading;
+using Kiloo;
+using Kiloo.Common.Extensions;
 using UnityEngine;
-using UnityEngine.SocialPlatforms;
 
 public class Friend
 {
-	public enum Medal
-	{
-		none = 0,
-		bronze = 1,
-		silver = 2,
-		gold = 3
-	}
-
 	public class Status
 	{
 		public DateTime lastPokeTime = DateTime.MinValue;
@@ -20,50 +14,9 @@ public class Friend
 		public int gamesCashedIn;
 	}
 
-	public static readonly string[] romanRanks = new string[21]
-	{
-		string.Empty,
-		"I",
-		"II",
-		"III",
-		"IV",
-		"V",
-		"VI",
-		"VII",
-		"VIII",
-		"IX",
-		"X",
-		"XI",
-		"XII",
-		"XIII",
-		"XIV",
-		"XV",
-		"XVI",
-		"XVII",
-		"XVIII",
-		"XIX",
-		"XX"
-	};
+	public const int RELATION_FACEBOOK_MASK = 1;
 
-	public static readonly Dictionary<Medal, string> medalSpriteString = new Dictionary<Medal, string>
-	{
-		{
-			Medal.none,
-			string.Empty
-		},
-		{
-			Medal.bronze,
-			"icon_medal_bronze"
-		},
-		{
-			Medal.silver,
-			"icon_medal_silver"
-		},
-		{
-			Medal.gold,
-			"icon_medal_gold"
-		}
-	};
+	public const int RELATION_GAMECENTER_MASK = 2;
 
 	public int userid;
 
@@ -75,11 +28,16 @@ public class Friend
 
 	public int rank;
 
-	public IUserProfile gcProfile;
+	public GameCenterProfile gcProfile;
 
 	public FacebookProfile fbProfile;
 
+	public OfflineProfile offlineProfile;
+
 	public Status status;
+
+	[DebuggerBrowsable(DebuggerBrowsableState.Never)]
+	private Action updated__BackingField;
 
 	public string name
 	{
@@ -91,10 +49,25 @@ public class Friend
 			}
 			if (gcProfile != null)
 			{
-				return gcProfile.userName;
+				return gcProfile.alias;
 			}
-			Debug.LogError("Friend not initialized");
+			if (offlineProfile != null)
+			{
+				return offlineProfile.name;
+			}
+			SDebug.LogError("Friend not initialized");
 			return null;
+		}
+		set
+		{
+			if (fbProfile == null && gcProfile == null)
+			{
+				if (offlineProfile == null)
+				{
+					offlineProfile = new OfflineProfile();
+				}
+				offlineProfile.name = value;
+			}
 		}
 	}
 
@@ -102,16 +75,16 @@ public class Friend
 	{
 		get
 		{
+			Texture2D result = null;
 			if (fbProfile != null)
 			{
-				return fbProfile.image;
+				result = fbProfile.image;
 			}
-			if (gcProfile != null)
+			else if (gcProfile != null)
 			{
-				return gcProfile.image;
+				result = gcProfile.image;
 			}
-			Debug.LogError("Friend not initialized");
-			return null;
+			return result;
 		}
 	}
 
@@ -154,10 +127,57 @@ public class Friend
 		{
 			if (games < status.gamesCashedIn)
 			{
-				Debug.LogWarning("CashedIn more runs that games run. " + games + " <-GAMES,gamesToCashIn-> " + status.gamesCashedIn);
 				status.gamesCashedIn = games;
 			}
 			return games - status.gamesCashedIn;
 		}
+	}
+
+	public bool shouldBePoked
+	{
+		get
+		{
+			return IsPokeTime(status.lastPokeTime);
+		}
+	}
+
+	public event Action updated
+	{
+		add
+		{
+			Action action = updated__BackingField;
+			Action action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref updated__BackingField, (Action)Delegate.Combine(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+		remove
+		{
+			Action action = updated__BackingField;
+			Action action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref updated__BackingField, (Action)Delegate.Remove(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+	}
+
+	private bool IsPokeTime(DateTime lastPokeTime)
+	{
+		if ((CDateTime.UtcNow - lastPokeTime).Days > 0 && status.lastPokeTime != DateTime.MinValue)
+		{
+			return true;
+		}
+		return false;
+	}
+
+	public void InvokeUpdatedHandler()
+	{
+		updated__BackingField.SafeInvoke();
 	}
 }

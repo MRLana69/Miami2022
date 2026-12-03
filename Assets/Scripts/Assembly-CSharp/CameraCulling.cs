@@ -2,14 +2,25 @@ using UnityEngine;
 
 public class CameraCulling : MonoBehaviour
 {
-	private float[] distances;
+	private Camera _camera;
 
-	public float distance;
+	private float[] _distances = new float[32];
+
+	public float TransparentFXCullingDistance
+	{
+		set
+		{
+			if (_camera == null)
+			{
+				_camera = GetComponent<Camera>();
+			}
+			_distances[LayerMask.NameToLayer("TransparentFX")] = value;
+			_camera.layerCullDistances = _distances;
+		}
+	}
 
 	private void Awake()
 	{
-		distances = new float[32];
-		distances[LayerMask.NameToLayer("TransparentFX")] = distance;
-		base.GetComponent<Camera>().layerCullDistances = distances;
+		_camera = GetComponent<Camera>();
 	}
 }

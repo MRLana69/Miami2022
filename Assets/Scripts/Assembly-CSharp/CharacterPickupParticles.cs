@@ -1,19 +1,72 @@
 using System;
 using System.Collections;
+using SYBO.Subway.StateSystem;
+using SYBO.Subway.StateSystem.States;
+using SYBO.Subway.Visuals;
 using UnityEngine;
 
+[RequireComponent(typeof(HuntTokenCollectVFXManager))]
 public class CharacterPickupParticles : MonoBehaviour
 {
+	[Serializable]
+	private class EffectDetails
+	{
+		public Transform target;
+
+		public float duration = 0.05f;
+
+		public AnimationCurve scaleCurve;
+
+		private Renderer _renderer;
+
+		private Material _materialInstance;
+
+		public Renderer Renderer
+		{
+			get
+			{
+				if (_renderer == null)
+				{
+					if (target != null)
+					{
+						_renderer = target.GetComponent<Renderer>();
+					}
+					else
+					{
+						SDebug.LogErrorFormat("A EffectDetails.target of CharacterPickupParticles is null, please fix!");
+					}
+				}
+				return _renderer;
+			}
+		}
+
+		public Material MaterialInstance
+		{
+			get
+			{
+				if (_materialInstance == null)
+				{
+					if (target != null)
+					{
+						_materialInstance = Renderer.material;
+					}
+					else
+					{
+						SDebug.LogErrorFormat("A EffectDetails.target of CharacterPickupParticles is null, please fix!");
+					}
+				}
+				return _materialInstance;
+			}
+		}
+	}
+
 	public static Vector3 coinEfxOffset = 1.2f * Vector3.forward;
 
 	public GameObject CoinEFX;
 
 	public GameObject PowerUpEFX;
 
-	// Optional: assign the AnimationClip asset for the "pickup" animation in the Inspector.
-	// If left null the script will attempt to play "pickup" only if already present on the Animation.
-	public AnimationClip pickupClip;
-
+	[OptionalField]
 	public Transform master;
 
 	public AudioClipInfo CoinPickup;
@@ -34,27 +87,36 @@ public class CharacterPickupParticles : MonoBehaviour
 
 	public AnimationCurve compressCurve;
 
-	public void Awake()
+	[SerializeField]
+	private EffectDetails coinEffect;
+
+	[SerializeField]
+	private EffectDetails powerupEffect;
+
+	private HuntTokenCollectVFXManager huntTokenCollectVFXManager;
+
+	private void Start()
 	{
-		// Ensure the "pickup" clip is available at runtime on the EFX Animation components.
-		AddPickupClipIfMissing(CoinEFX);
-		AddPickupClipIfMissing(PowerUpEFX);
+		JetpackState state = GameStateMachine.Instance.GetState<JetpackState>(4);
+		state.OnStop = (Action)Delegate.Combine(state.OnStop, new Action(OnJetpackStop));
+		huntTokenCollectVFXManager = GetComponent<HuntTokenCollectVFXManager>();
 	}
 
-	public void Start()
+	private void OnJetpackStop()
 	{
+		flyWay = 0;
 	}
 
-	public void PickedUpCoin(Pickup pickup)
+	public void PickedUpCoin(Transform trans)
 	{
-		if (80f < pickup.transform.position.y)
+		if (80f < trans.position.y)
 		{
 			coinStairway = 0;
 			CoinPickup.maxPitch = Mathf.Pow(2f, compressCurve.Evaluate((float)flyWay / 48f));
 			CoinPickup.minPitch = Mathf.Pow(2f, compressCurve.Evaluate((float)flyWay / 48f));
 			flyWay++;
 		}
-		else if (pickup.transform.position.y < 0.1f || (8.795f < pickup.transform.position.y && pickup.transform.position.y < 8.805f) || (9.95f < pickup.transform.position.y && pickup.transform.position.y < 10.05f) || (28.95f < pickup.transform.position.y && pickup.transform.position.y < 29.05f) || (34.95f < pickup.transform.position.y && pickup.transform.position.y < 35.05f))
+		else if (trans.position.y < 0.1f || (8.795f < trans.position.y && trans.position.y < 8.805f) || (9.95f < trans.position.y && trans.position.y < 10.05f) || (28.95f < trans.position.y && trans.position.y < 29.05f) || (34.95f < trans.position.y && trans.position.y < 35.05f))
 		{
 			flyWay = 0;
 			coinStairway = 0;
@@ -72,14 +134,20 @@ public class CharacterPickupParticles : MonoBehaviour
 			CoinPickup.minPitch = Mathf.Pow(2f, (float)pentatonicScale[coinStairway % pentatonicScale.Length] / 12f) * 0.5f;
 		}
 		So.Instance.playSound(CoinPickup);
-		DoCoinEFX();
+		StartCoroutine(EffectCoroutine(coinEffect));
 	}
 
-	private void DoCoinEFX()
+	private IEnumerator EffectCoroutine(EffectDetails details)
 	{
-		float zAngle = UnityEngine.Random.Range(0f, 360f);
-		CoinEFX.transform.Rotate(0f, 0f, zAngle);
-		PlayPickupAnimation(CoinEFX);
+		details.target.Rotate(0f, 0f, UnityEngine.Random.Range(0f, 360f));
+		Material material = details.MaterialInstance;
+		yield return StartCoroutine(pTween.To(details.duration, (float t) =>
+		{
+			details.Renderer.enabled = true;
+			material.SetColor("_MainColor", Color.Lerp(Color.white, Color.black, t));
+			details.target.localScale = Vector3.one * details.scaleCurve.Evaluate(t);
+		}));
+		details.Renderer.enabled = false;
 	}
 
 	public void PickedUpPowerUp()
@@ -90,107 +158,15 @@ public class CharacterPickupParticles : MonoBehaviour
 
 	public void PickedUpDefaultPowerUp()
 	{
-		DoCoinEFX();
-		float zAngle = UnityEngine.Random.Range(0f, 360f);
-		PowerUpEFX.transform.Rotate(0f, 0f, zAngle);
-		PlayPickupAnimation(PowerUpEFX);
+		StartCoroutine(EffectCoroutine(powerupEffect));
 	}
 
-	private void AddPickupClipIfMissing(GameObject efx)
+	public void PickedUpHuntToken()
 	{
-		if (efx == null)
-			return;
-		Animation anim = efx.GetComponent<Animation>();
-		if (anim == null)
-			return;
-		if (FindClipName(anim, "pickup") == null)
+		if (huntTokenCollectVFXManager == null)
 		{
-			if (pickupClip != null)
-			{
-				anim.AddClip(pickupClip, "pickup");
-			}
-			else
-			{
-				Debug.LogWarning("CharacterPickupParticles: 'pickup' clip missing and pickupClip not assigned. Available clips: " + GetClipList(anim));
-			}
+			throw new Exception("PickedUpHuntToken is called before the huntTokenCollectVFXManager is set!");
 		}
-	}
-
-	private string GetClipList(Animation anim)
-	{
-		if (anim == null)
-			return "<null>";
-		System.Text.StringBuilder sb = new System.Text.StringBuilder();
-		foreach (AnimationState s in anim)
-		{
-			sb.Append(s.name).Append(",");
-		}
-		return sb.ToString().TrimEnd(',');
-	}
-
-	private string FindClipName(Animation anim, string baseName)
-	{
-		if (anim == null)
-		{
-			return null;
-		}
-		if (anim.GetClip(baseName) != null)
-		{
-			return baseName;
-		}
-		foreach (AnimationState state in anim)
-		{
-			if (state.name.Equals(baseName, StringComparison.OrdinalIgnoreCase))
-			{
-				return state.name;
-			}
-		}
-		foreach (AnimationState state in anim)
-		{
-			if (state.name.IndexOf(baseName, StringComparison.OrdinalIgnoreCase) >= 0)
-			{
-				return state.name;
-			}
-		}
-		return null;
-	}
-
-	private void PlayPickupAnimation(GameObject efx)
-	{
-		if (efx == null)
-		{
-			return;
-		}
-		Animation anim = efx.GetComponent<Animation>();
-		if (anim == null)
-		{
-			return;
-		}
-		string clipName = FindClipName(anim, "pickup");
-		if (clipName != null && anim[clipName] != null)
-		{
-			anim.Stop(clipName);
-			anim.Play(clipName);
-			StartCoroutine(AnimateAlpha(efx, anim[clipName].length));
-		}
-		else
-		{
-			Debug.LogWarning("CharacterPickupParticles: 'pickup' clip not found on " + efx.name + " Animation. Available clips: " + GetClipList(anim));
-		}
-	}
-
-	private IEnumerator AnimateAlpha(GameObject efx, float time)
-	{
-		return pTween.To(time, delegate(float t)
-		{
-			efx.GetComponent<Renderer>().sharedMaterial.SetColor("_MainColor", Color.Lerp(Color.white, Color.black, t));
-		});
-	}
-
-	private IEnumerator TimeScaleTest(float time)
-	{
-		Time.timeScale = 0.5f;
-		yield return new WaitForSeconds(time);
-		Time.timeScale = 1f;
+		huntTokenCollectVFXManager.PlayEffect();
 	}
 }

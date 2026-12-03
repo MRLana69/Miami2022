@@ -1,7 +1,5 @@
 using UnityEngine;
 
-[RequireComponent(typeof(UISlider))]
-[ExecuteInEditMode]
 [AddComponentMenu("NGUI/Examples/Slider Colors")]
 public class UISliderColors : MonoBehaviour
 {
@@ -14,11 +12,14 @@ public class UISliderColors : MonoBehaviour
 		Color.green
 	};
 
-	private UISlider mSlider;
+	private UIProgressBar mBar;
+
+	private UIBasicSprite mSprite;
 
 	private void Start()
 	{
-		mSlider = GetComponent<UISlider>();
+		mBar = GetComponent<UIProgressBar>();
+		mSprite = GetComponent<UIBasicSprite>();
 		Update();
 	}
 
@@ -28,20 +29,20 @@ public class UISliderColors : MonoBehaviour
 		{
 			return;
 		}
-		float sliderValue = mSlider.sliderValue;
-		sliderValue *= (float)(colors.Length - 1);
-		int num = Mathf.FloorToInt(sliderValue);
+		float num = ((!(mBar != null)) ? mSprite.fillAmount : mBar.value);
+		num *= (float)(colors.Length - 1);
+		int num2 = Mathf.FloorToInt(num);
 		Color color = colors[0];
-		if (num >= 0)
+		if (num2 >= 0)
 		{
-			if (num + 1 >= colors.Length)
+			if (num2 + 1 >= colors.Length)
 			{
-				color = ((num >= colors.Length) ? colors[colors.Length - 1] : colors[num]);
+				color = ((num2 >= colors.Length) ? colors[colors.Length - 1] : colors[num2]);
 			}
 			else
 			{
-				float t = sliderValue - (float)num;
-				color = Color.Lerp(colors[num], colors[num + 1], t);
+				float t = num - (float)num2;
+				color = Color.Lerp(colors[num2], colors[num2 + 1], t);
 			}
 		}
 		color.a = sprite.color.a;

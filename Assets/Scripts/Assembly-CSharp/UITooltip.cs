@@ -1,31 +1,44 @@
+using System;
 using UnityEngine;
 
 [AddComponentMenu("NGUI/UI/Tooltip")]
 public class UITooltip : MonoBehaviour
 {
-	private static UITooltip mInstance;
+	protected static UITooltip mInstance;
 
 	public Camera uiCamera;
 
 	public UILabel text;
 
-	public UISlicedSprite background;
+	public GameObject tooltipRoot;
+
+	public UISprite background;
 
 	public float appearSpeed = 10f;
 
 	public bool scalingTransitions = true;
 
-	private Transform mTrans;
+	protected GameObject mTooltip;
 
-	private float mTarget;
+	protected Transform mTrans;
 
-	private float mCurrent;
+	protected float mTarget;
 
-	private Vector3 mPos;
+	protected float mCurrent;
 
-	private Vector3 mSize;
+	protected Vector3 mPos;
 
-	private UIWidget[] mWidgets;
+	protected Vector3 mSize = Vector3.zero;
+
+	protected UIWidget[] mWidgets;
+
+	public static bool isVisible
+	{
+		get
+		{
+			return mInstance != null && mInstance.mTarget == 1f;
+		}
+	}
 
 	private void Awake()
 	{
@@ -37,12 +50,11 @@ public class UITooltip : MonoBehaviour
 		mInstance = null;
 	}
 
-	private void Start()
+	protected virtual void Start()
 	{
 		mTrans = base.transform;
 		mWidgets = GetComponentsInChildren<UIWidget>();
 		mPos = mTrans.localPosition;
-		mSize = mTrans.localScale;
 		if (uiCamera == null)
 		{
 			uiCamera = NGUITools.FindCameraForLayer(base.gameObject.layer);
@@ -50,11 +62,16 @@ public class UITooltip : MonoBehaviour
 		SetAlpha(0f);
 	}
 
-	private void Update()
+	protected virtual void Update()
 	{
+		if (mTooltip != UICamera.tooltipObject)
+		{
+			mTooltip = null;
+			mTarget = 0f;
+		}
 		if (mCurrent != mTarget)
 		{
-			mCurrent = Mathf.Lerp(mCurrent, mTarget, Time.deltaTime * appearSpeed);
+			mCurrent = Mathf.Lerp(mCurrent, mTarget, RealTime.deltaTime * appearSpeed);
 			if (Mathf.Abs(mCurrent - mTarget) < 0.001f)
 			{
 				mCurrent = mTarget;
@@ -72,7 +89,7 @@ public class UITooltip : MonoBehaviour
 		}
 	}
 
-	private void SetAlpha(float val)
+	protected virtual void SetAlpha(float val)
 	{
 		int i = 0;
 		for (int num = mWidgets.Length; i < num; i++)
@@ -84,29 +101,27 @@ public class UITooltip : MonoBehaviour
 		}
 	}
 
-	private void SetText(string tooltipText)
+	protected virtual void SetText(string tooltipText)
 	{
 		if (text != null && !string.IsNullOrEmpty(tooltipText))
 		{
 			mTarget = 1f;
-			if (text != null)
-			{
-				text.text = tooltipText;
-			}
-			mPos = Input.mousePosition;
+			mTooltip = UICamera.tooltipObject;
+			text.text = tooltipText;
+			mPos = UICamera.lastEventPosition;
+			Transform transform = text.transform;
+			Vector3 localPosition = transform.localPosition;
+			Vector3 localScale = transform.localScale;
+			mSize = text.printedSize;
+			mSize.x *= localScale.x;
+			mSize.y *= localScale.y;
 			if (background != null)
 			{
-				Transform transform = background.transform;
-				Transform transform2 = text.transform;
-				Vector3 localPosition = transform2.localPosition;
-				Vector3 localScale = transform2.localScale;
-				mSize = text.relativeSize;
-				mSize.x *= localScale.x;
-				mSize.y *= localScale.y;
-				mSize.x += background.border.x + background.border.z + (localPosition.x - background.border.x) * 2f;
-				mSize.y += background.border.y + background.border.w + (0f - localPosition.y - background.border.y) * 2f;
-				mSize.z = 1f;
-				transform.localScale = mSize;
+				Vector4 border = background.border;
+				mSize.x += border.x + border.z + (localPosition.x - border.x) * 2f;
+				mSize.y += border.y + border.w + (0f - localPosition.y - border.y) * 2f;
+				background.width = Mathf.RoundToInt(mSize.x);
+				background.height = Mathf.RoundToInt(mSize.y);
 			}
 			if (uiCamera != null)
 			{
@@ -121,7 +136,6 @@ public class UITooltip : MonoBehaviour
 				mPos = mTrans.localPosition;
 				mPos.x = Mathf.Round(mPos.x);
 				mPos.y = Mathf.Round(mPos.y);
-				mTrans.localPosition = mPos;
 			}
 			else
 			{
@@ -136,18 +150,46 @@ public class UITooltip : MonoBehaviour
 				mPos.x -= (float)Screen.width * 0.5f;
 				mPos.y -= (float)Screen.height * 0.5f;
 			}
+			mTrans.localPosition = mPos;
+			if (tooltipRoot != null)
+			{
+				tooltipRoot.BroadcastMessage("UpdateAnchors");
+			}
+			else
+			{
+				text.BroadcastMessage("UpdateAnchors");
+			}
 		}
 		else
 		{
+			mTooltip = null;
 			mTarget = 0f;
 		}
 	}
 
-	public static void ShowText(string tooltipText)
+	[Obsolete("Use UITooltip.Show instead")]
+	public static void ShowText(string text)
 	{
 		if (mInstance != null)
 		{
-			mInstance.SetText(tooltipText);
+			mInstance.SetText(text);
+		}
+	}
+
+	public static void Show(string text)
+	{
+		if (mInstance != null)
+		{
+			mInstance.SetText(text);
+		}
+	}
+
+	public static void Hide()
+	{
+		if (mInstance != null)
+		{
+			mInstance.mTooltip = null;
+			mInstance.mTarget = 0f;
 		}
 	}
 }

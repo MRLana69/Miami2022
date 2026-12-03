@@ -5,23 +5,73 @@ using UnityEngine;
 [AddComponentMenu("NGUI/UI/Root")]
 public class UIRoot : MonoBehaviour
 {
-	private static List<UIRoot> mRoots = new List<UIRoot>();
+	public enum Scaling
+	{
+		Flexible = 0,
+		Constrained = 1,
+		ConstrainedOnMobiles = 2
+	}
 
-	private Transform mTrans;
+	public enum Constraint
+	{
+		Fit = 0,
+		Fill = 1,
+		FitWidth = 2,
+		FitHeight = 3
+	}
 
-	public bool automatic = true;
+	public static List<UIRoot> list = new List<UIRoot>();
 
-	public int manualHeight = 800;
+	public Scaling scalingStyle;
+
+	public int manualWidth = 1280;
+
+	public int manualHeight = 720;
 
 	public int minimumHeight = 320;
 
-	public int maximumHeight = 1080;
+	public int maximumHeight = 1536;
 
-	public static List<UIRoot> list
+	public bool fitWidth;
+
+	public bool fitHeight = true;
+
+	public bool adjustByDPI;
+
+	public bool shrinkPortraitUI;
+
+	private Transform mTrans;
+
+	public Constraint constraint
 	{
 		get
 		{
-			return mRoots;
+			if (fitWidth)
+			{
+				if (fitHeight)
+				{
+					return Constraint.Fit;
+				}
+				return Constraint.FitWidth;
+			}
+			if (fitHeight)
+			{
+				return Constraint.FitHeight;
+			}
+			return Constraint.Fill;
+		}
+	}
+
+	public Scaling activeScaling
+	{
+		get
+		{
+			Scaling scaling = scalingStyle;
+			if (scaling == Scaling.ConstrainedOnMobiles)
+			{
+				return Scaling.Constrained;
+			}
+			return scaling;
 		}
 	}
 
@@ -29,20 +79,42 @@ public class UIRoot : MonoBehaviour
 	{
 		get
 		{
-			int num = Mathf.Max(2, Screen.height);
-			if (num < minimumHeight)
+			if (activeScaling == Scaling.Flexible)
 			{
-				return minimumHeight;
+				Vector2 screenSize = NGUITools.screenSize;
+				float num = screenSize.x / screenSize.y;
+				if (screenSize.y < (float)minimumHeight)
+				{
+					screenSize.y = minimumHeight;
+					screenSize.x = screenSize.y * num;
+				}
+				else if (screenSize.y > (float)maximumHeight)
+				{
+					screenSize.y = maximumHeight;
+					screenSize.x = screenSize.y * num;
+				}
+				int num2 = Mathf.RoundToInt((!shrinkPortraitUI || !(screenSize.y > screenSize.x)) ? screenSize.y : (screenSize.y / num));
+				return (!adjustByDPI) ? num2 : NGUIMath.AdjustByDPI(num2);
 			}
-			if (num > maximumHeight)
+			Constraint constraint = this.constraint;
+			if (constraint == Constraint.FitHeight)
 			{
-				return maximumHeight;
+				return manualHeight;
 			}
-			if (automatic)
+			Vector2 screenSize2 = NGUITools.screenSize;
+			float num3 = screenSize2.x / screenSize2.y;
+			float num4 = (float)manualWidth / (float)manualHeight;
+			switch (constraint)
 			{
-				return num;
+			case Constraint.FitWidth:
+				return Mathf.RoundToInt((float)manualWidth / num3);
+			case Constraint.Fit:
+				return (!(num4 > num3)) ? manualHeight : Mathf.RoundToInt((float)manualWidth / num3);
+			case Constraint.Fill:
+				return (!(num4 < num3)) ? manualHeight : Mathf.RoundToInt((float)manualWidth / num3);
+			default:
+				return manualHeight;
 			}
-			return manualHeight;
 		}
 	}
 
@@ -50,31 +122,51 @@ public class UIRoot : MonoBehaviour
 	{
 		get
 		{
-			float num = Screen.height;
-			if (num < (float)minimumHeight)
-			{
-				return (float)minimumHeight / num;
-			}
-			if (num > (float)maximumHeight)
-			{
-				return (float)maximumHeight / num;
-			}
-			return (!automatic) ? ((float)manualHeight / num) : 1f;
+			int num = Mathf.RoundToInt(NGUITools.screenSize.y);
+			return (num != -1) ? GetPixelSizeAdjustment(num) : 1f;
 		}
 	}
 
-	private void Awake()
+	public static float GetPixelSizeAdjustment(GameObject go)
+	{
+		UIRoot uIRoot = NGUITools.FindInParents<UIRoot>(go);
+		return (!(uIRoot != null)) ? 1f : uIRoot.pixelSizeAdjustment;
+	}
+
+	public float GetPixelSizeAdjustment(int height)
+	{
+		height = Mathf.Max(2, height);
+		if (activeScaling == Scaling.Constrained)
+		{
+			return (float)activeHeight / (float)height;
+		}
+		if (height < minimumHeight)
+		{
+			return (float)minimumHeight / (float)height;
+		}
+		if (height > maximumHeight)
+		{
+			return (float)maximumHeight / (float)height;
+		}
+		return 1f;
+	}
+
+	protected virtual void Awake()
 	{
 		mTrans = base.transform;
-		mRoots.Add(this);
 	}
 
-	private void OnDestroy()
+	protected virtual void OnEnable()
 	{
-		mRoots.Remove(this);
+		list.Add(this);
 	}
 
-	private void Start()
+	protected virtual void OnDisable()
+	{
+		list.Remove(this);
+	}
+
+	protected virtual void Start()
 	{
 		UIOrthoCamera componentInChildren = GetComponentInChildren<UIOrthoCamera>();
 		if (componentInChildren != null)
@@ -87,17 +179,36 @@ public class UIRoot : MonoBehaviour
 				component.orthographicSize = 1f;
 			}
 		}
+		else
+		{
+			UpdateScale(false);
+		}
 	}
 
 	private void Update()
 	{
-		if (mTrans != null)
+		UpdateScale();
+	}
+
+	public void UpdateScale(bool updateAnchors = true)
+	{
+		if (!(mTrans != null))
 		{
-			float num = 2f / (float)activeHeight;
-			Vector3 localScale = mTrans.localScale;
-			if (!(Mathf.Abs(localScale.x - num) <= float.Epsilon) || !(Mathf.Abs(localScale.y - num) <= float.Epsilon) || !(Mathf.Abs(localScale.z - num) <= float.Epsilon))
+			return;
+		}
+		float num = activeHeight;
+		if (!(num > 0f))
+		{
+			return;
+		}
+		float num2 = 2f / num;
+		Vector3 localScale = mTrans.localScale;
+		if (!(Mathf.Abs(localScale.x - num2) <= float.Epsilon) || !(Mathf.Abs(localScale.y - num2) <= float.Epsilon) || !(Mathf.Abs(localScale.z - num2) <= float.Epsilon))
+		{
+			mTrans.localScale = new Vector3(num2, num2, num2);
+			if (updateAnchors)
 			{
-				mTrans.localScale = new Vector3(num, num, num);
+				BroadcastMessage("UpdateAnchors", SendMessageOptions.DontRequireReceiver);
 			}
 		}
 	}
@@ -105,9 +216,9 @@ public class UIRoot : MonoBehaviour
 	public static void Broadcast(string funcName)
 	{
 		int i = 0;
-		for (int count = mRoots.Count; i < count; i++)
+		for (int count = list.Count; i < count; i++)
 		{
-			UIRoot uIRoot = mRoots[i];
+			UIRoot uIRoot = list[i];
 			if (uIRoot != null)
 			{
 				uIRoot.BroadcastMessage(funcName, SendMessageOptions.DontRequireReceiver);
@@ -123,9 +234,9 @@ public class UIRoot : MonoBehaviour
 			return;
 		}
 		int i = 0;
-		for (int count = mRoots.Count; i < count; i++)
+		for (int count = list.Count; i < count; i++)
 		{
-			UIRoot uIRoot = mRoots[i];
+			UIRoot uIRoot = list[i];
 			if (uIRoot != null)
 			{
 				uIRoot.BroadcastMessage(funcName, param, SendMessageOptions.DontRequireReceiver);

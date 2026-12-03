@@ -1,9 +1,11 @@
 using UnityEngine;
 
 [AddComponentMenu("NGUI/Tween/Spring Position")]
-public class SpringPosition : IgnoreTimeScale
+public class SpringPosition : MonoBehaviour
 {
-	public delegate void OnFinished(SpringPosition spring);
+	public delegate void OnFinished();
+
+	public static SpringPosition current;
 
 	public Vector3 target = Vector3.zero;
 
@@ -13,64 +15,87 @@ public class SpringPosition : IgnoreTimeScale
 
 	public bool ignoreTimeScale;
 
-	public GameObject eventReceiver;
-
-	public string callWhenFinished;
+	public bool updateScrollView;
 
 	public OnFinished onFinished;
+
+	[SerializeField]
+	[HideInInspector]
+	private GameObject eventReceiver;
+
+	[SerializeField]
+	[HideInInspector]
+	public string callWhenFinished;
 
 	private Transform mTrans;
 
 	private float mThreshold;
 
+	private UIScrollView mSv;
+
 	private void Start()
 	{
 		mTrans = base.transform;
+		if (updateScrollView)
+		{
+			mSv = NGUITools.FindInParents<UIScrollView>(base.gameObject);
+		}
+	}
+
+	private void OnEnable()
+	{
+		mThreshold = 0f;
 	}
 
 	private void Update()
 	{
-		float deltaTime = ((!ignoreTimeScale) ? Time.deltaTime : UpdateRealTimeDelta());
+		float deltaTime = ((!ignoreTimeScale) ? Time.deltaTime : RealTime.deltaTime);
 		if (worldSpace)
 		{
 			if (mThreshold == 0f)
 			{
-				mThreshold = (target - mTrans.position).magnitude * 0.001f;
+				mThreshold = (target - mTrans.position).sqrMagnitude * 0.001f;
 			}
 			mTrans.position = NGUIMath.SpringLerp(mTrans.position, target, strength, deltaTime);
-			if (mThreshold >= (target - mTrans.position).magnitude)
+			if (mThreshold >= (target - mTrans.position).sqrMagnitude)
 			{
 				mTrans.position = target;
-				if (onFinished != null)
-				{
-					onFinished(this);
-				}
-				if (eventReceiver != null && !string.IsNullOrEmpty(callWhenFinished))
-				{
-					eventReceiver.SendMessage(callWhenFinished, this, SendMessageOptions.DontRequireReceiver);
-				}
+				NotifyListeners();
 				base.enabled = false;
 			}
-			return;
 		}
-		if (mThreshold == 0f)
+		else
 		{
-			mThreshold = (target - mTrans.localPosition).magnitude * 0.001f;
+			if (mThreshold == 0f)
+			{
+				mThreshold = (target - mTrans.localPosition).sqrMagnitude * 1E-05f;
+			}
+			mTrans.localPosition = NGUIMath.SpringLerp(mTrans.localPosition, target, strength, deltaTime);
+			if (mThreshold >= (target - mTrans.localPosition).sqrMagnitude)
+			{
+				mTrans.localPosition = target;
+				NotifyListeners();
+				base.enabled = false;
+			}
 		}
-		mTrans.localPosition = NGUIMath.SpringLerp(mTrans.localPosition, target, strength, deltaTime);
-		if (mThreshold >= (target - mTrans.localPosition).magnitude)
+		if (mSv != null)
 		{
-			mTrans.localPosition = target;
-			if (onFinished != null)
-			{
-				onFinished(this);
-			}
-			if (eventReceiver != null && !string.IsNullOrEmpty(callWhenFinished))
-			{
-				eventReceiver.SendMessage(callWhenFinished, this, SendMessageOptions.DontRequireReceiver);
-			}
-			base.enabled = false;
+			mSv.UpdateScrollbars(true);
 		}
+	}
+
+	private void NotifyListeners()
+	{
+		current = this;
+		if (onFinished != null)
+		{
+			onFinished();
+		}
+		if (eventReceiver != null && !string.IsNullOrEmpty(callWhenFinished))
+		{
+			eventReceiver.SendMessage(callWhenFinished, this, SendMessageOptions.DontRequireReceiver);
+		}
+		current = null;
 	}
 
 	public static SpringPosition Begin(GameObject go, Vector3 pos, float strength)
@@ -85,7 +110,6 @@ public class SpringPosition : IgnoreTimeScale
 		springPosition.onFinished = null;
 		if (!springPosition.enabled)
 		{
-			springPosition.mThreshold = 0f;
 			springPosition.enabled = true;
 		}
 		return springPosition;

@@ -51,7 +51,7 @@ public class TurnTableLoopPlayer : MonoBehaviour
 			float currentPitch = Mathf.Lerp(startFadePitch, targetPitch, counter);
 			audioSource.pitch = currentPitch;
 			counter += Time.deltaTime * fadeSpeed;
-			yield return 0;
+			yield return null;
 		}
 		audioSource.volume = targetVol;
 		audioSource.pitch = targetPitch;
@@ -78,7 +78,7 @@ public class TurnTableLoopPlayer : MonoBehaviour
 			float currentPitch = Mathf.Lerp(startFadePitch, targetPitch, counter);
 			audioSource.pitch = currentPitch;
 			counter += Time.deltaTime * fadeSpeed;
-			yield return 0;
+			yield return null;
 		}
 		audioSource.volume = targetVol;
 		audioSource.pitch = targetPitch;

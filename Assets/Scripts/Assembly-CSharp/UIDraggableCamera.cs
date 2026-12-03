@@ -1,8 +1,8 @@
 using UnityEngine;
 
-[AddComponentMenu("NGUI/Interaction/Draggable Camera")]
 [RequireComponent(typeof(Camera))]
-public class UIDraggableCamera : IgnoreTimeScale
+[AddComponentMenu("NGUI/Interaction/Draggable Camera")]
+public class UIDraggableCamera : MonoBehaviour
 {
 	public Transform rootForBounds;
 
@@ -11,6 +11,8 @@ public class UIDraggableCamera : IgnoreTimeScale
 	public float scrollWheelFactor;
 
 	public UIDragObject.DragEffect dragEffect = UIDragObject.DragEffect.MomentumAndSpring;
+
+	public bool smoothDragStart = true;
 
 	public float momentumAmount = 35f;
 
@@ -28,6 +30,8 @@ public class UIDraggableCamera : IgnoreTimeScale
 
 	private UIRoot mRoot;
 
+	private bool mDragStarted;
+
 	public Vector2 currentMomentum
 	{
 		get
@@ -40,20 +44,16 @@ public class UIDraggableCamera : IgnoreTimeScale
 		}
 	}
 
-	private void Awake()
+	private void Start()
 	{
-		mCam = base.GetComponent<Camera>();
+		mCam = GetComponent<Camera>();
 		mTrans = base.transform;
+		mRoot = NGUITools.FindInParents<UIRoot>(base.gameObject);
 		if (rootForBounds == null)
 		{
 			Debug.LogError(NGUITools.GetHierarchy(base.gameObject) + " needs the 'Root For Bounds' parameter to be set", this);
 			base.enabled = false;
 		}
-	}
-
-	private void Start()
-	{
-		mRoot = NGUITools.FindInParents<UIRoot>(base.gameObject);
 	}
 
 	private Vector3 CalculateConstrainOffset()
@@ -76,7 +76,7 @@ public class UIDraggableCamera : IgnoreTimeScale
 		if (mTrans != null && rootForBounds != null)
 		{
 			Vector3 vector = CalculateConstrainOffset();
-			if (vector.magnitude > 0f)
+			if (vector.sqrMagnitude > 0f)
 			{
 				if (immediate)
 				{
@@ -96,6 +96,10 @@ public class UIDraggableCamera : IgnoreTimeScale
 
 	public void Press(bool isPressed)
 	{
+		if (isPressed)
+		{
+			mDragStarted = false;
+		}
 		if (!(rootForBounds != null))
 		{
 			return;
@@ -120,6 +124,11 @@ public class UIDraggableCamera : IgnoreTimeScale
 
 	public void Drag(Vector2 delta)
 	{
+		if (smoothDragStart && !mDragStarted)
+		{
+			mDragStarted = true;
+			return;
+		}
 		UICamera.currentTouch.clickNotification = UICamera.ClickNotification.BasedOnDelta;
 		if (mRoot != null)
 		{
@@ -149,7 +158,7 @@ public class UIDraggableCamera : IgnoreTimeScale
 
 	private void Update()
 	{
-		float deltaTime = UpdateRealTimeDelta();
+		float deltaTime = RealTime.deltaTime;
 		if (mPressed)
 		{
 			SpringPosition component = GetComponent<SpringPosition>();

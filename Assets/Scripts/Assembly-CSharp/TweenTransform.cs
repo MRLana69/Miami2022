@@ -1,6 +1,6 @@
 using UnityEngine;
 
-[AddComponentMenu("NGUI/Tween/Transform")]
+[AddComponentMenu("NGUI/Tween/Tween Transform")]
 public class TweenTransform : UITweener
 {
 	public Transform from;
@@ -57,6 +57,11 @@ public class TweenTransform : UITweener
 		TweenTransform tweenTransform = UITweener.Begin<TweenTransform>(go, duration);
 		tweenTransform.from = from;
 		tweenTransform.to = to;
+		if (duration <= 0f)
+		{
+			tweenTransform.Sample(1f, true);
+			tweenTransform.enabled = false;
+		}
 		return tweenTransform;
 	}
 }

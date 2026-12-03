@@ -1,3 +1,4 @@
+using SYBO.Subway;
 using UnityEngine;
 
 public class RunnerAnimation : MonoBehaviour
@@ -6,12 +7,25 @@ public class RunnerAnimation : MonoBehaviour
 
 	public float AnimationSpeedUpFactor = 0.5f;
 
+	private AnimationEventBroadcaster animationEventBroadcaster;
+
+	private void Awake()
+	{
+		animationEventBroadcaster = base.gameObject.GetComponentInChildren<AnimationEventBroadcaster>();
+		animationEventBroadcaster.SendSetAnimationSpeedEvent += SetAnimationSpeedEvent;
+	}
+
 	public void SetAnimationSpeedEvent(AnimationEvent animEvent)
 	{
 		if (!addedListeners)
 		{
 			addedListeners = true;
-			animEvent.animationState.speed = 1f + (Game.Instance.NormalizedGameSpeed - 1f) * AnimationSpeedUpFactor;
+			SetSpeed(animEvent.animationState, 1f + (Game.Instance.CurrentSpeedNormalized - 1f) * AnimationSpeedUpFactor);
 		}
+	}
+
+	private void SetSpeed(AnimationState animationState, float speed)
+	{
+		animationState.speed = speed;
 	}
 }

@@ -19,22 +19,22 @@ public class ScrollingTextLabel : MonoBehaviour
 		label.enabled = false;
 		_labelTransform = label.transform;
 		_labelBaseColor = label.color;
-	}
-
-	private void OnDisable()
-	{
-		_isScrolling = false;
 		if (_destroyOnDisable)
 		{
 			NGUITools.Destroy(base.gameObject);
 		}
 	}
 
+	private void OnDisable()
+	{
+		_isScrolling = false;
+	}
+
 	public void StartScrolling(string text, Vector3 startLocalPos, Vector3 endLocalPos, float duration, float fadeOutDuration, bool destroyWhenDone)
 	{
 		if (duration <= 0f)
 		{
-			Debug.LogError("Duration must be > 0", this);
+			SDebug.LogError("Duration must be > 0", this);
 		}
 		else if (!_isScrolling)
 		{
@@ -63,10 +63,10 @@ public class ScrollingTextLabel : MonoBehaviour
 			_labelTransform.localPosition = Vector3.Lerp(startLocalPos, endLocalPos, aniFactor);
 			if (aniFactor >= fadeOutAniFactorStart)
 			{
-				float fadeOutFactor = (aniFactor - fadeOutAniFactorStart) / (1f - fadeOutAniFactorStart);
-				Color c = _labelBaseColor;
-				c.a *= 1f - fadeOutFactor;
-				label.color = c;
+				float num = (aniFactor - fadeOutAniFactorStart) / (1f - fadeOutAniFactorStart);
+				Color labelBaseColor = _labelBaseColor;
+				labelBaseColor.a *= 1f - num;
+				label.color = labelBaseColor;
 			}
 			yield return null;
 		}

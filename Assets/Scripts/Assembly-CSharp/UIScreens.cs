@@ -1,80 +1,290 @@
+using SYBO.Subway.Benchmarking;
+
 public class UIScreens
 {
-	public const string BRAG_POPUP = "BragPopup";
-
+	[MemoryBenchmark]
 	public const string CHARACTER_SCREEN = "CharacterScreen";
 
-	public const string COINS_SCREEN = "CoinsUI_shop";
+	[MemoryBenchmark]
+	public const string STORE_SCREEN = "StoreScreen";
 
-	public const string COINS_POPUP = "CoinsUI_quick";
+	[MemoryBenchmark]
+	public const string STORE_POPUP = "StorePopup";
 
-	public const string CHANGE_LOG_END_GAME_POPUP = "ChangeLogEndGamePopup";
+	[MemoryBenchmark]
+	public const string WELCOME_POPUP = "WelcomePopup";
 
-	public const string CHANGE_LOG_POPUP = "ChangeLogPopup";
-
-	public const string CROSS_PROMO_POPUP = "CrossPromoPopup";
-
-	public const string DAILY_CHALLENGE_POPUP = "DailyChallengePopup";
-
-	public const string FACEBOOK_PAYOUT_POPUP = "FacebookPayoutPopup";
-
+	[MemoryBenchmark]
 	public const string FRIENDS_SCREEN = "FriendsUI";
 
-	public const string FRIENDS_SCREEN_OFFLINE = "FriendsUI_offline";
+	[MemoryBenchmark]
+	public const string FRONT_SCREEN = "FrontScreen";
 
-	public const string FRIENDS_SCREEN_ONLINE = "FriendsUI_online";
-
-	public const string FRONT_SCREEN = "FrontUI";
-
-	public const string GAMECENTER_PAYOUT_POPUP = "GameCenterPayoutPopup";
-
-	public const string GAMEOVER_SCREEN = "GameoverUI";
-
-	public const string HALLOWEEN_THEME_POPUP = "HalloweenThemePopup";
-
-	public const string HOVERBOARD_POPUP = "HoverboardPopup";
-
+	[MemoryBenchmark]
 	public const string LEADERBOARD_SCREEN = "LeaderboardUI";
 
-	public const string LEADERBOARD_SCREEN_OFFLINE = "LeaderboardUI_offline";
+	[MemoryBenchmark]
+	public const string TOPRUN_SCREEN = "TopRunUI";
 
-	public const string LEADERBOARD_SCREEN_ONLINE = "LeaderboardUI_online";
+	[MemoryBenchmark]
+	public const string CELEBRATION_POPUP = "CelebrationPopup";
 
-	public const string MISSION_POPUP = "Mission_popup";
+	[MemoryBenchmark]
+	public const string PRIZE_MB_POPUP_KEYS = "PrizeMBPopup";
 
-	public const string MYSTERYBOX_POPUP = "MysteryBoxPopup";
+	[MemoryBenchmark]
+	public const string PRIZE_SMB_POPUP_KEYS = "PrizeSMBPopup";
+
+	[MemoryBenchmark]
+	public const string PRIZE_MMB_POPUP = "PrizeMMBPopup";
+
+	[MemoryBenchmark]
+	public const string SETTINGS_POPUP = "SettingsPopup";
+
+	[MemoryBenchmark]
+	public const string AWARDS_SCREEN = "AwardsScreen";
+
+	[MemoryBenchmark]
+	public const string TUTORIAL_COLLECT_FROM_FRIENDS = "TutorialCollectFromFriendsPopup";
+
+	[MemoryBenchmark]
+	public const string TUTORIAL_END_GAME_MISSIONS = "TutorialEndGameMissionsPopup";
+
+	[MemoryBenchmark]
+	public const string TUTORIAL_FACEBOOK_POPUP = "TutorialFacebookPopup";
+
+	[MemoryBenchmark]
+	public const string TUTORIAL_HOVERBOARDS = "TutorialHoverboardsPopup";
+
+	[MemoryBenchmark]
+	public const string TUTORIAL_MISSION = "TutorialMissionPopup";
+
+	[MemoryBenchmark]
+	public const string UPDATE_APP_POPUP = "UpdateAppPopup";
+
+	[MemoryBenchmark]
+	public const string UPGRADE_SCREEN = "UpgradeScreen";
+
+	[MemoryBenchmark]
+	public const string UPGRADE_POPUP = "UpgradePopup";
+
+	[MemoryBenchmark]
+	public const string NOTEBOOK_BACKGROUND = "NotebookScreen";
+
+	[MemoryBenchmark]
+	public const string BOARD_SCREEN = "BoardScreen";
+
+	[MemoryBenchmark]
+	public const string FREE_STUFF_SCREEN = "FreeStuffScreen";
+
+	[MemoryBenchmark]
+	public const string RATING_POPUP = "RatingPopup";
+
+	[MemoryBenchmark]
+	public const string EVENTS_POPUP = "EventsPopup";
+
+	[MemoryBenchmark]
+	public const string NOT_ENOUGH_CURRENCY_POPUP = "NotEnoughCurrencyPopup";
+
+	[MemoryBenchmark]
+	public const string COUNTRY_POPUP = "CountryPopup";
+
+	[MemoryBenchmark]
+	public const string TOPRUN_POPUP = "TopRunPopup";
+
+	[MemoryBenchmark]
+	public const string SECRET_POPUP = "SecretPopup";
+
+	[MemoryBenchmark]
+	public const string CHARACTER_PROMOTION_POPUP = "CharacterPromotionPopup";
+
+	[MemoryBenchmark]
+	public const string BOARD_BUNDLE_POPUP = "BoardBundlePopup";
+
+	[MemoryBenchmark]
+	public const string BOARD_BUNDLE_PROMO_POPUP = "BoardBundlePromoPopup";
+
+	[MemoryBenchmark]
+	public const string BOARD_PROMOTION_POPUP = "BoardPromotionPopup";
+
+	[MemoryBenchmark]
+	public const string MULTI_BOARD_PROMOTION_POPUP = "MultiBoardPromotionPopup";
+
+	[MemoryBenchmark]
+	public const string DUO_PROMOTION_POPUP = "DuoPromotionPopup";
+
+	public const string DUO_BUNDLE_POPUP = "DuoBundlePopup";
+
+	[MemoryBenchmark]
+	public const string CONSUMABLES_POPUP = "ConsumablesPopup";
+
+	[MemoryBenchmark]
+	public const string AGE_RESTRICTION_POPUP = "AgeRestrictionPopup";
+
+	[MemoryBenchmark]
+	public const string LANGUAGE_SELECTION_POPUP = "LanguageSelectionPopup";
+
+	[MemoryBenchmark]
+	public const string CHALLENGES_SCREEN = "ChallengesScreen";
+
+	[MemoryBenchmark]
+	public const string FIRST_PURCHASE_BONUS_POPUP = "FirstPurchaseBonusPopup";
+
+	[MemoryBenchmark]
+	public const string CONSENT_POPUP = "ConsentPopup";
+
+	[MemoryBenchmark]
+	public const string WITHDRAW_CONSENT_POPUP = "WithdrawConsentPopup";
+
+	[MemoryBenchmark]
+	public const string COUNTDOWN_POPUP = "CountdownPopup";
+
+	[MemoryBenchmark]
+	public const string WELCOME_PACK_POPUP = "WelcomePackPopup";
+
+	[MemoryBenchmark]
+	public const string FACEBOOK_PROMOTION_POPUP = "FBPromotionPopup";
+
+	[MemoryBenchmark]
+	public const string CLOUDSAVE_CELEBRATION_POPUP = "CloudSaveCelebrationPopup";
+
+	[MemoryBenchmark]
+	public const string CLOUDSAVE_COMPARISON_POPUP = "CloudSaveComparisonPopup";
+
+	[MemoryBenchmark]
+	public const string CLOUDSAVE_ADVANCED_COMPARISON_POPUP = "CloudSaveAdvancedComparisonPopup";
+
+	[MemoryBenchmark]
+	public const string CLOUDSAVE_REMINDER_POPUP = "CloudSaveReminderPopup";
+
+	[MemoryBenchmark]
+	public const string CLOUDSAVE_STATUS_POPUP = "CloudSaveStatusPopup";
+
+	[MemoryBenchmark]
+	public const string CLOUDSAVE_DISABLED_STATUS_POPUP = "CloudSaveDisabledStatusPopup";
+
+	[MemoryBenchmark]
+	public const string LEADERBOARD_POPUP = "LeaderboardPopup";
+
+	[MemoryBenchmark]
+	public const string TOKEN_MYSTERY_BOX_POPUP = "TokenMysteryBoxPopup";
+
+	[MemoryBenchmark]
+	public const string TOKEN_MYSTERY_BOX_PRIZES_POPUP = "TokenMysteryBoxPrizesPopup";
+
+	[MemoryBenchmark]
+	public const string CONNECT_GAMECENTER_POPUP = "ConnectGameCenterPopup";
+
+	[MemoryBenchmark]
+	public const string PROMO_CODE_POPUP = "PromoCodePopup";
+
+	[MemoryBenchmark]
+	public const string PROMO_CODE_RESTORED_POPUP = "PromoCodeRestoredPopup";
+
+	[MemoryBenchmark]
+	public const string CONFIRMATION_POPUP = "ConfirmationPopup";
+
+	[MemoryBenchmark]
+	public const string BIRTHDAY_BOARD_POPUP = "BirthdayBoardPopup";
+
+	[MemoryBenchmark]
+	public const string WELCOME_BACK_REWARD_POPUP = "WelcomeBackRewardPopup";
 
 	public const string PAUSE_SCREEN = "PauseUI";
 
-	public const string PRE_BRAG_POPUP = "PreBragPopup";
+	public const string PURCHASE_ERROR_POPUP = "PurchaseErrorPopup";
 
-	public const string PRIZE_MB_POPUP = "PrizeMBPopup";
+	public const string CLOUDSAVE_PROMOTION_POPUP = "CloudSavePromotionPopup";
 
-	public const string PRIZE_SMB_POPUP = "PrizeSMBPopup";
+	public const string CLOUDSAVE_CONFIRMATION_POPUP = "CloudSaveConfirmationPopup";
 
-	public const string SETTINGS_POPUP = "SettingsPopup";
+	public const string CHARACTER_NAME_EVENT_POPUP = "CharacterNameEventPopup";
+
+	public const string SAVE_ME_POPUP = "SaveMePopup";
+
+	public const string SAVE_ME_VIDEO_POPUP = "SaveMeVideoPopup";
+
+	public const string GAMEOVER_SCREEN = "GameOverScreen";
+
+	public const string LIMITED_CHARACTER_POPUP = "LimitedCharacterPopup";
+
+	public const string LIMITED_CHARACTER_BUNDLE_POPUP = "LimitedCharacterBundlePopup";
+
+	public const string LIMITED_BOARD_POPUP = "LimitedBoardPopup";
+
+	public const string LIMITED_BOARD_BUNDLE_POPUP = "LimitedBoardBundlePopup";
+
+	public const string EVENT_TESTER_POPUP = "EventTesterPopup";
+
+	public const string CELEBRATION_TESTER_POPUP = "CelebrationTesterPopup";
+
+	public const string WEEKLY_HUNT_TESTER_POPUP = "WeeklyHuntTesterPopup";
+
+	public const string DEBUGSETTINGSPOPUP = "DebugSettingsPopup";
+
+	public const string SCROLL_LIST_SELECT_POPUP = "ScrollListSelectPopup";
+
+	public const string AD_SYSTEM_TESTER_POPUP = "AdSystemTesterPopup";
+
+	public const string AB_TEST_TESTER_POPUP = "ABTestTesterPopup";
 
 	public const string INGAME_SCREEN = "IngameUI";
 
-	public const string TROPHY_SCREEN = "TokensUI";
+	public const string CLOUDSAVE_INTRODUCTION_POPUP = "CloudSaveIntroductionPopup";
 
-	public const string TUTORIAL_COLLECT_FROM_FRIENDS = "TutorialCollectFromFriendsPopup";
+	public static readonly string[] SCREENS = new string[14]
+	{
+		"FrontScreen", "TopRunUI", "LeaderboardUI", "FriendsUI", "CharacterScreen", "BoardScreen", "AwardsScreen", "UpgradeScreen", "FreeStuffScreen", "StoreScreen",
+		"ChallengesScreen", "IngameUI", "PauseUI", "GameOverScreen"
+	};
 
-	public const string TUTORIAL_DOUBLE_COINS = "TutorialDoubleCoinsPopup";
+	public static readonly string[] POPUPS = new string[59]
+	{
+		"StorePopup", "WelcomePopup", "CelebrationPopup", "PrizeMBPopup", "PrizeSMBPopup", "PrizeMMBPopup", "SettingsPopup", "TutorialCollectFromFriendsPopup", "TutorialEndGameMissionsPopup", "TutorialFacebookPopup",
+		"TutorialHoverboardsPopup", "TutorialMissionPopup", "UpdateAppPopup", "UpgradePopup", "RatingPopup", "SaveMePopup", "EventsPopup", "NotEnoughCurrencyPopup", "CountryPopup", "TopRunPopup",
+		"CharacterNameEventPopup", "EventTesterPopup", "CelebrationTesterPopup", "DebugSettingsPopup", "SecretPopup", "LimitedCharacterPopup", "LimitedBoardPopup", "BoardBundlePopup", "ConsumablesPopup", "AgeRestrictionPopup",
+		"ABTestTesterPopup", "FirstPurchaseBonusPopup", "ConsentPopup", "WithdrawConsentPopup", "PurchaseErrorPopup", "WelcomePackPopup", "FBPromotionPopup", "BoardPromotionPopup", "CloudSaveIntroductionPopup", "CloudSaveCelebrationPopup",
+		"CloudSaveComparisonPopup", "CloudSaveAdvancedComparisonPopup", "CloudSaveReminderPopup", "CloudSaveStatusPopup", "CloudSaveDisabledStatusPopup", "CloudSavePromotionPopup", "CloudSaveConfirmationPopup", "CharacterPromotionPopup", "LeaderboardPopup", "TokenMysteryBoxPopup",
+		"TokenMysteryBoxPrizesPopup", "PromoCodePopup", "PromoCodeRestoredPopup", "ConnectGameCenterPopup", "ConfirmationPopup", "BirthdayBoardPopup", "WelcomeBackRewardPopup", "DuoBundlePopup", "DuoPromotionPopup"
+	};
 
-	public const string TUTORIAL_END_GAME_MISSIONS = "TutorialEndGameMissionsPopup";
+	public static string friendsMenu_lastScreen = "TopRunUI";
 
-	public const string TUTORIAL_FACEBOOK_POPUP = "TutorialFacebookPopup";
+	public static string meMenu_lastScreen = "CharacterScreen";
 
-	public const string TUTORIAL_HOVERBOARDS = "TutorialHoverboardsPopup";
+	public static string shopMenu_lastScreen = "StoreScreen";
 
-	public const string TUTORIAL_MISSION = "TutorialMissionPopup";
-
-	public const string TUTORIAL_TOKEN = "TutorialTokenPopup";
-
-	public const string UPDATE_APP_POPUP = "UpdateAppPopup";
-
-	public const string UPGRADE_SCREEN = "UpgradesUI_shop";
-
-	public const string UPGRADE_POPUP = "UpgradesUI_quick";
+	public static string GetFlurryPopUpWithOkAndCloseName(string goName)
+	{
+		string text = string.Empty;
+		if (goName.Contains("TutorialCollectFromFriendsPopup"))
+		{
+			text = "GuidelineCollectPopup";
+		}
+		else if (goName.Contains("TutorialEndGameMissionsPopup"))
+		{
+			text = "GuidelineEndGameMissionPopup";
+		}
+		else if (goName.Contains("TutorialFacebookPopup"))
+		{
+			text = "GuidelineFacebook";
+		}
+		else if (goName.Contains("TutorialMissionPopup"))
+		{
+			text = "GuidelineMissionPopup";
+		}
+		else if (goName.Contains("TopRunPopup"))
+		{
+			text = "TopRunPopup";
+		}
+		else if (goName.Contains("UpdateAppPopup"))
+		{
+			text = "Update App";
+		}
+		if (text != string.Empty)
+		{
+			text = "POPUP Screen " + text;
+		}
+		return text;
+	}
 }

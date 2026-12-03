@@ -7,18 +7,30 @@ public class UIMessageHelper : MonoBehaviour
 
 	private UILabel _label;
 
+	private bool _wasPermanentlyHidden;
+
 	private void Awake()
 	{
 		_label = GetComponent<UILabel>();
 		_label.alpha = 0f;
-		base.gameObject.active = false;
+		base.gameObject.SetActive(false);
 	}
 
-	public void ShowMessage(string message)
+	public void ShowMessage(string message, bool bigText = false)
 	{
-		base.gameObject.active = true;
+		_wasPermanentlyHidden = false;
+		base.gameObject.SetActive(true);
+		_label.enabled = true;
 		_label.text = message;
 		_label.color = shownColor;
+		if (bigText)
+		{
+			_label.fontSize = 30;
+		}
+		else
+		{
+			_label.fontSize = 20;
+		}
 		StartCoroutine("FadeOut");
 	}
 
@@ -38,12 +50,18 @@ public class UIMessageHelper : MonoBehaviour
 		yield return new WaitForSeconds(0.5f);
 		_label.text = string.Empty;
 		_label.transform.localScale = scaleFrom;
-		base.gameObject.active = false;
+		base.gameObject.SetActive(false);
 		UIScreenController.Instance.ReadyForNextMessage();
 	}
 
 	public void SetTemporaryHidden(bool hidden)
 	{
-		_label.enabled = !hidden;
+		_label.enabled = !hidden && !_wasPermanentlyHidden;
+	}
+
+	public void DisableShowLabel()
+	{
+		_wasPermanentlyHidden = _label.text != string.Empty;
+		_label.enabled = false;
 	}
 }

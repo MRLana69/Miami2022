@@ -1,119 +1,287 @@
+#define ENABLE_ERROR_LOGS
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using Extra;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading;
+using ABTest;
+using AppRefresh;
+using Authentication;
+using Cloud;
+using Cloud.Internal;
+using Data.Managers;
+using Data.Save;
+using InApp;
+using Info;
+using JetBrains.Annotations;
+using Kiloo.Common.Ads;
+using Kiloo.Common.Backend.PurchaseValidation;
+using Kiloo.Common.Extensions;
+using Kiloo.Common.Plugins.DeviceUtility;
+using Kiloo.Common.Timer;
+using Kiloo.Common.Utility;
+using LoadLevel;
+using Missions;
+using SYBO.Common.Managers;
+using SYBO.Components.Utilities;
+using SYBO.Subway;
+using SYBO.Subway.Info;
+using SYBO.Subway.Themes;
+using TopRun;
+using UI;
+using UI.MessageCenter;
+using UI.Popups;
+using UI.Screens;
+using UI.Screens.RewardManagement;
+using UI.SlideIns;
 using UnityEngine;
+using UnityEngine.Serialization;
+using Utilities;
+using WordHunt;
 
 public class UIScreenController : MonoBehaviour
 {
-	public enum SlideInType
-	{
-		Mission = 0,
-		MissionSet = 1,
-		Letters = 2,
-		Character = 3,
-		LettersCompleteMysteryBox = 4,
-		LettersCompleteCoins = 5,
-		DoubleCoins = 6
-	}
+	private const string SCREEN_RESOURCE_PATH = "Prefabs/Screens/";
 
-	private class SlideIn
-	{
-		public SlideInType type;
+	private const string POPUP_RESOURCE_PATH = "Prefabs/Popups/";
 
-		public string payload = string.Empty;
-	}
-
-	private const float CHARTBOOST_DELAY_SECONDS = 0.1f;
+	private const float CLOUD_OVERLAY_TIMEOUT_SECONDS = 20f;
 
 	private static UIScreenController _instance;
 
-	public AnimationCurve guidelineAnimation;
+	[SerializeField]
+	[FormerlySerializedAs("backgroundAnchor")]
+	private GameObject _backgroundLayer;
 
-	public GameObject backgroundAnchor;
+	[SerializeField]
+	[FormerlySerializedAs("screenAnchor")]
+	private GameObject _screenLayer;
 
-	public GameObject overlayAnchor;
+	[SerializeField]
+	[FormerlySerializedAs("popupAnchor")]
+	private GameObject _popupLayer;
 
-	public GameObject popupAnchor;
+	[SerializeField]
+	private GameObject _topLayer;
 
-	public GameObject superPopupAnchor;
+	[SerializeField]
+	[FormerlySerializedAs("superPopupAnchor")]
+	private GameObject _overlayLayer;
+
+	[SerializeField]
+	private GameObject _adsSystemDisableIndicator;
+
+	[SerializeField]
+	private Transform _topBarContainer;
+
+	[SerializeField]
+	private TopBar _topBarPrefab;
+
+	private TopBar _topBar;
+
+	private bool _hasSetTopBarContainer;
 
 	public Camera Camera3D;
+
+	public Camera CameraOverlay2dClipping;
+
+	public Camera CameraOverlay2d;
+
+	public Camera CameraCelebration;
+
+	public Camera Camera2DNormal;
+
+	public Camera Camera3DOverlay;
+
+	public Camera Camera3DClip;
+
+	public UIRoot root;
 
 	public GameObject MenuElements3D;
 
 	public bool LoadMenuOnStart;
 
-	public UIFont FloatingTextFont;
+	public Font FloatingTextFont;
 
 	private Camera mainCamera;
 
-	public Action<string> OnChangedScreen;
+	[DebuggerBrowsable(DebuggerBrowsableState.Never)]
+	private static Action<string> OnChangedScreen__BackingField = null;
+
+	[DebuggerBrowsable(DebuggerBrowsableState.Never)]
+	private static Action<string> OnNavigatedToScreen__BackingField = null;
+
+	[DebuggerBrowsable(DebuggerBrowsableState.Never)]
+	private static Action<string> OnWillShowScreen__BackingField = null;
+
+	[DebuggerBrowsable(DebuggerBrowsableState.Never)]
+	private static Action<string> OnWillNavigateToScreen__BackingField = null;
+
+	[SerializeField]
+	private Font lilitaRegularFont;
+
+	[SerializeField]
+	private Font titanRegularFont;
+
+	private bool _isApplicationFocused = true;
 
 	private static readonly List<string> PAYOUT_DISALLOWED_SCREENS = new List<string> { "IngameUI" };
 
 	private static bool _facebookPayoutPopupQueued = false;
 
-	private static bool _gameCenterPayoutPopupQueued = false;
+	[DebuggerBrowsable(DebuggerBrowsableState.Never)]
+	private static Action OnAwake__BackingField;
 
-	private bool _runningChartboostDelayCoroutine;
+	[DebuggerBrowsable(DebuggerBrowsableState.Never)]
+	private static Action OnApplicationPaused__BackingField;
 
-	private float _chartboostDelaySecondsLeft;
+	[DebuggerBrowsable(DebuggerBrowsableState.Never)]
+	private static Action OnApplicationResumed__BackingField;
 
-	private Dictionary<string, GameObject> _cachedScreens = new Dictionary<string, GameObject>();
+	[DebuggerBrowsable(DebuggerBrowsableState.Never)]
+	private static Action<string> OnPopupShown__BackingField;
 
-	private Stack<string> _screenStack = new Stack<string>(20);
+	[DebuggerBrowsable(DebuggerBrowsableState.Never)]
+	private static Action OnLastPopupClosed__BackingField;
 
-	private Queue<string> _popupQueue = new Queue<string>(15);
+	[DebuggerBrowsable(DebuggerBrowsableState.Never)]
+	private static Action<string> OnPopupClosed__BackingField;
+
+	private Dictionary<string, UIScreen> _cachedScreens = new Dictionary<string, UIScreen>();
+
+	private List<string> _screenStack = new List<string>();
+
+	private List<string> _popupQueue = new List<string>();
+
+	private List<string> _delayedPopups = new List<string>();
 
 	private bool _popupActive;
 
-	private bool _upgradesWasShown;
+	private List<UISlideIn> _allSlideIns = new List<UISlideIn>();
 
-	private float _timescaleBeforeUpgradeUI = 1f;
+	private List<string> _screenNamesWithoutBackground = new List<string> { "FrontScreen", "IngameUI" };
 
-	private List<string> _screenNamesWithoutBackground = new List<string> { "FrontUI", "IngameUI" };
+	public const string DEFAULT_CHARACTER_SET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 
-	private List<string> _screenNamesWithOnlineVersion = new List<string> { "LeaderboardUI", "FriendsUI" };
+	public const int DEFAULT_SIZE = 16;
 
-	public bool stoppingFromEditor;
+	public const FontStyle DEFAULT_STYLE = FontStyle.Normal;
 
-	[SerializeField]
-	private UITexture backgroundTexture;
+	public const string DOUBLE_UP_2X_TEXT = "2x";
 
-	[SerializeField]
-	private UISlideInMissionHelper missionSlideIn;
+	private bool _isApplicationResuming;
 
-	[SerializeField]
-	private UISlideInMissionSetHelper missionSetSlideIn;
+	private bool _isApplicationPaused;
 
-	[SerializeField]
-	private UISlideInLettersHelper lettersSlideIn;
+	public bool justPaidOutTopRun;
 
-	[SerializeField]
-	private UISlideInUnlock characterSlideIn;
+	private bool _hasShownFrontScreenBefore;
 
-	public CoinLabelSizer coinReward;
+	public List<InAppItemModel> coinAndKeyOffers;
 
-	private Queue<SlideIn> _slideInQueue = new Queue<SlideIn>(15);
+	private bool _enabledMainCameraInThisFrame;
 
-	private bool slideInActive;
+	private List<string> _excludedScreensFromClear = new List<string> { "CloudSaveCelebrationPopup" };
 
-	[SerializeField]
-	private AudioClipInfo slideInSound;
+	private List<string> _excludedScreensFromMemoryCleanup = new List<string> { "FrontScreen", "NotebookScreen" };
 
-	[SerializeField]
-	private AudioClipInfo slideInFanfare;
+	public bool doSaveAndDelayRemainingPopups;
+
+	public bool ignoreLastPopupClosed;
+
+	private UISlideInMissionHelper _missionSlideIn;
+
+	private UISlideInMissionSetHelper _missionSetSlideIn;
+
+	private UISlideInLettersHelper _lettersSlideIn;
+
+	private UISlideInUnlock _unlockSlideIn;
+
+	private UISlideInErrorMessage _errorSlideIn;
+
+	private UISlideInOfferPayoutHelper _offerWallSlideIn;
+
+	private UISlideInItemHunt _weeklyHuntSlideIn;
+
+	private UISlideInBrag _bragSlideIn;
+
+	private UISlideInText _slideInText;
+
+	private UISlideInVideoPayoutHelper _videoPayoutSlideIn;
+
+	private UISlideInAwards _awardsSlideIn;
+
+	private UISlideInFacebook _facebookSlideIn;
+
+	private UISlideInTopRunTimer _topRunTimerSlideIn;
+
+	private UISlideInCharacterEventHelper _characterEventSlideIn;
+
+	private UISlideInCharacterEventRewardHelper _characterEventRewardSlideIn;
+
+	private UISlideInAdsRemoved _adsRemovedSlideIn;
+
+	private UISlideInGift _giftSlideIn;
+
+	private UiSlideInFirstPurchaseBonus _firstPurchaseBonusSlideIn;
+
+	private UISlideInCloudSave _cloudSaveSlideIn;
+
+	private UISlideInCloudSaveMessage _cloudSaveMessageSlideIn;
+
+	private List<SlideIn> _slideInQueue = new List<SlideIn>(15);
+
+	private bool _slideInActive;
+
+	private bool _slideHasPreloaded;
+
+	private bool _allowShowingSlideIns = true;
+
+	private List<SlideInData.SlideInType> _uniqueSlideInTypes = new List<SlideInData.SlideInType> { SlideInData.SlideInType.Facebook };
 
 	public UIMessageHelper messageHelper;
 
 	private Queue<string> _messageQueue = new Queue<string>();
 
-	private bool messageShowing;
+	private bool _messageShowing;
 
 	public GameObject inAppPurchaseOverlay;
 
-	public static bool isInstanced
+	public GameObject cloudSaveOverlay;
+
+	public GameObject adsOverlay;
+
+	[SerializeField]
+	private GameObject transitionAdsOverlay;
+
+	private IEnumerator _transitionAdsOverlayCoroutine;
+
+	public GameObject videoAdsOverlay;
+
+	public GameObject videoAdsOverlayCloseButton;
+
+	public UILabel videoAdsOverlayLabel;
+
+	private bool _allowInputOnVideoAdsOverlay = true;
+
+	private string _provider = string.Empty;
+
+	private AdCacheSlotInfo _adCacheSlotInfo = AdCacheSlots.UNDETERMINED_SLOT;
+
+	private AdLocationInfo _adLocationInfo = AdLocations.UNDETERMINED_LOCATION;
+
+	private IEnumerator _videoAdsOverlayInputCoroutine;
+
+	[DebuggerBrowsable(DebuggerBrowsableState.Never)]
+	private Action OnOverlayManuallyClosed__BackingField;
+
+	[SerializeField]
+	private GameObject generalDebugLabel;
+
+	public static Vector3 popupDefaultPosition = new Vector3(-70f, -25f, 0f);
+
+	public static bool IsInstanced
 	{
 		get
 		{
@@ -129,7 +297,43 @@ public class UIScreenController : MonoBehaviour
 	{
 		get
 		{
-			return _instance ?? (_instance = UnityEngine.Object.FindObjectOfType(typeof(UIScreenController)) as UIScreenController);
+			return _instance ? _instance : (_instance = UnityEngine.Object.FindObjectOfType(typeof(UIScreenController)) as UIScreenController);
+		}
+	}
+
+	public GameObject popupLayer
+	{
+		get
+		{
+			return _popupLayer;
+		}
+	}
+
+	public TopBar topBar
+	{
+		get
+		{
+			if (_topBar == null)
+			{
+				LoadTopBar();
+			}
+			return _topBar;
+		}
+	}
+
+	public bool IsApplicationFocused
+	{
+		get
+		{
+			return _isApplicationFocused;
+		}
+	}
+
+	public bool IsApplicationPaused
+	{
+		get
+		{
+			return _isApplicationPaused;
 		}
 	}
 
@@ -141,39 +345,447 @@ public class UIScreenController : MonoBehaviour
 		}
 	}
 
+	public static Vector3 screenDefaultPosition
+	{
+		get
+		{
+			Vector3 result = new Vector3(90f, -60f, 0f);
+			if (SafeArea.IsRestricted)
+			{
+				result.y += -SafeArea.OFFSET_TOP;
+			}
+			return result;
+		}
+	}
+
+	public static event Action<string> OnChangedScreen
+	{
+		add
+		{
+			Action<string> action = OnChangedScreen__BackingField;
+			Action<string> action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref OnChangedScreen__BackingField, (Action<string>)Delegate.Combine(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+		remove
+		{
+			Action<string> action = OnChangedScreen__BackingField;
+			Action<string> action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref OnChangedScreen__BackingField, (Action<string>)Delegate.Remove(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+	}
+
+	public static event Action<string> OnNavigatedToScreen
+	{
+		add
+		{
+			Action<string> action = OnNavigatedToScreen__BackingField;
+			Action<string> action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref OnNavigatedToScreen__BackingField, (Action<string>)Delegate.Combine(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+		remove
+		{
+			Action<string> action = OnNavigatedToScreen__BackingField;
+			Action<string> action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref OnNavigatedToScreen__BackingField, (Action<string>)Delegate.Remove(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+	}
+
+	public static event Action<string> OnWillShowScreen
+	{
+		add
+		{
+			Action<string> action = OnWillShowScreen__BackingField;
+			Action<string> action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref OnWillShowScreen__BackingField, (Action<string>)Delegate.Combine(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+		remove
+		{
+			Action<string> action = OnWillShowScreen__BackingField;
+			Action<string> action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref OnWillShowScreen__BackingField, (Action<string>)Delegate.Remove(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+	}
+
+	public static event Action<string> OnWillNavigateToScreen
+	{
+		add
+		{
+			Action<string> action = OnWillNavigateToScreen__BackingField;
+			Action<string> action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref OnWillNavigateToScreen__BackingField, (Action<string>)Delegate.Combine(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+		remove
+		{
+			Action<string> action = OnWillNavigateToScreen__BackingField;
+			Action<string> action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref OnWillNavigateToScreen__BackingField, (Action<string>)Delegate.Remove(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+	}
+
+	public static event Action OnAwake
+	{
+		add
+		{
+			Action action = OnAwake__BackingField;
+			Action action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref OnAwake__BackingField, (Action)Delegate.Combine(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+		remove
+		{
+			Action action = OnAwake__BackingField;
+			Action action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref OnAwake__BackingField, (Action)Delegate.Remove(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+	}
+
+	public static event Action OnApplicationPaused
+	{
+		add
+		{
+			Action action = OnApplicationPaused__BackingField;
+			Action action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref OnApplicationPaused__BackingField, (Action)Delegate.Combine(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+		remove
+		{
+			Action action = OnApplicationPaused__BackingField;
+			Action action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref OnApplicationPaused__BackingField, (Action)Delegate.Remove(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+	}
+
+	public static event Action OnApplicationResumed
+	{
+		add
+		{
+			Action action = OnApplicationResumed__BackingField;
+			Action action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref OnApplicationResumed__BackingField, (Action)Delegate.Combine(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+		remove
+		{
+			Action action = OnApplicationResumed__BackingField;
+			Action action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref OnApplicationResumed__BackingField, (Action)Delegate.Remove(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+	}
+
+	public static event Action<string> OnPopupShown
+	{
+		add
+		{
+			Action<string> action = OnPopupShown__BackingField;
+			Action<string> action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref OnPopupShown__BackingField, (Action<string>)Delegate.Combine(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+		remove
+		{
+			Action<string> action = OnPopupShown__BackingField;
+			Action<string> action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref OnPopupShown__BackingField, (Action<string>)Delegate.Remove(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+	}
+
+	public static event Action OnLastPopupClosed
+	{
+		add
+		{
+			Action action = OnLastPopupClosed__BackingField;
+			Action action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref OnLastPopupClosed__BackingField, (Action)Delegate.Combine(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+		remove
+		{
+			Action action = OnLastPopupClosed__BackingField;
+			Action action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref OnLastPopupClosed__BackingField, (Action)Delegate.Remove(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+	}
+
+	public static event Action<string> OnPopupClosed
+	{
+		add
+		{
+			Action<string> action = OnPopupClosed__BackingField;
+			Action<string> action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref OnPopupClosed__BackingField, (Action<string>)Delegate.Combine(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+		remove
+		{
+			Action<string> action = OnPopupClosed__BackingField;
+			Action<string> action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref OnPopupClosed__BackingField, (Action<string>)Delegate.Remove(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+	}
+
+	public event Action OnOverlayManuallyClosed
+	{
+		add
+		{
+			Action action = OnOverlayManuallyClosed__BackingField;
+			Action action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref OnOverlayManuallyClosed__BackingField, (Action)Delegate.Combine(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+		remove
+		{
+			Action action = OnOverlayManuallyClosed__BackingField;
+			Action action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref OnOverlayManuallyClosed__BackingField, (Action)Delegate.Remove(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+	}
+
+	[UsedImplicitly]
 	private void Awake()
 	{
-		Missions instance = Missions.Instance;
-		instance.onMissionComplete = (Missions.MissionCompleteHandler)Delegate.Combine(instance.onMissionComplete, new Missions.MissionCompleteHandler(OnMissionCompleted));
-		Missions instance2 = Missions.Instance;
-		instance2.onMissionSetComplete = (Missions.MissionSetCompleteHandler)Delegate.Combine(instance2.onMissionSetComplete, new Missions.MissionSetCompleteHandler(OnMissionSetCompleted));
-		PlayerInfo instance3 = PlayerInfo.Instance;
-		instance3.OnPickedUpLetter = (Action)Delegate.Combine(instance3.OnPickedUpLetter, new Action(OnLetterPickedUp));
-		PlayerInfo instance4 = PlayerInfo.Instance;
-		instance4.OnTokenCollected = (Action<Characters.CharacterType>)Delegate.Combine(instance4.OnTokenCollected, new Action<Characters.CharacterType>(OnTokenPickUp));
+		foreach (Transform item in _backgroundLayer.transform)
+		{
+			item.gameObject.SetActive(false);
+		}
+		foreach (Transform item2 in _screenLayer.transform)
+		{
+			item2.gameObject.SetActive(false);
+		}
+		foreach (Transform item3 in _popupLayer.transform)
+		{
+			item3.gameObject.SetActive(false);
+		}
+		foreach (Transform item4 in _topBarContainer.transform)
+		{
+			item4.gameObject.SetActive(false);
+		}
+		MissionsManager.onMissionComplete += OnMissionCompleted;
+		MissionsManager.onMissionSetComplete += OnMissionSetCompleted;
+		WordHuntManager.OnPickedUpLetter += OnLetterPickedUp;
+		CharacterManager.characterUnlocked += OnCharacterUnlocked;
+		CharacterManager.outfitUnlocked += OnOutfitUnlocked;
+		OnlineSettings.instance.AddOnFinishedDownloadingOnlineSettingsHandler(() =>
+		{
+			coinAndKeyOffers = InAppManager.GetActiveInAppOffers().Values.ToList();
+		});
+		OnWillNavigateToScreen += OnWillNavigateToScreenHandler;
+		AppRefreshHandler.willRefresh += OnWillRefresh;
+		AppRefreshHandler.hasRefreshed += OnHasRefreshed;
 		if (mainCamera == null)
 		{
 			mainCamera = Camera.main;
 		}
+		if (lilitaRegularFont != null)
+		{
+			lilitaRegularFont.RequestCharactersInTexture("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", 16, FontStyle.Normal);
+			RequestCharactersForDoubleUpButton();
+		}
+		if (titanRegularFont != null)
+		{
+			titanRegularFont.RequestCharactersInTexture("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", 16, FontStyle.Normal);
+		}
+		if (_instance != null)
+		{
+			_instance = this;
+		}
+		OnAwake__BackingField.SafeInvoke();
+		coinAndKeyOffers = InAppManager.GetActiveInAppOffers().Values.ToList();
+		InAppManager.instance.onPurchaseSuccess += OnPurchaseSuccess;
+		CloudSave.stateChanged += () =>
+		{
+			CloudSaveState state = CloudSave.state;
+			if (state != CloudSaveState.Active && state != CloudSaveState.OptedOut && state != CloudSaveState.Conflict)
+			{
+				QueueSlideIn(new SlideIn
+				{
+					type = SlideInData.SlideInType.CloudSave,
+					cloudSaveState = state
+				});
+			}
+		};
+		if (Application.isEditor && Auth.isInitialized && !CloudSave.initializedAtStartup)
+		{
+			StartCoroutine(CloudSave.StartUpRoutine());
+		}
 	}
 
-	private void OnApplicationQuit()
+	public void RequestCharactersForDoubleUpButton()
 	{
+		lilitaRegularFont.RequestCharactersInTexture("CELEBRATION_POPUP_DOUBLE_UP", 40, FontStyle.Normal);
+		lilitaRegularFont.RequestCharactersInTexture("CELEBRATION_POPUP_STICKER_BONUS", 32, FontStyle.Normal);
+		lilitaRegularFont.RequestCharactersInTexture("2x", 78, FontStyle.Normal);
+	}
+
+	private void OnWillRefresh(RefreshType refreshType)
+	{
+		if (refreshType.HasFlag(RefreshType.UI))
+		{
+			if (mainCamera != null && !mainCamera.enabled)
+			{
+				mainCamera.enabled = true;
+			}
+			ignoreLastPopupClosed = true;
+			ClearPopupsAndScreens();
+			ClearSlideIns();
+			_allowShowingSlideIns = false;
+		}
+		if (refreshType.HasFlag(RefreshType.MemoryWarning))
+		{
+			ignoreLastPopupClosed = true;
+			MemoryWarningClearUnusedPopupsAndScreens();
+			ClearSlideIns();
+			_allowShowingSlideIns = false;
+		}
+		if (refreshType.HasFlag(RefreshType.Data) && (bool)_topBar)
+		{
+			UnityEngine.Object.Destroy(_topBar.gameObject);
+		}
+	}
+
+	private void OnHasRefreshed(RefreshType refreshType)
+	{
+		if (refreshType.HasFlag(RefreshType.UI))
+		{
+			PreloadAllSlideIn();
+			if (_hasShownFrontScreenBefore)
+			{
+				_ActivateScreen("FrontScreen");
+			}
+			Kiloo.Common.Timer.Timer.ExecuteNextFrame(PrepareSlideIns);
+		}
+		if (refreshType.HasFlag(RefreshType.MemoryWarning))
+		{
+			PreloadAllSlideIn();
+			_ActivateScreen(MemoryWarningHandler.instance.activeScreenDuringCleanup);
+			Kiloo.Common.Timer.Timer.ExecuteNextFrame(PrepareSlideIns);
+		}
+		if (refreshType.HasFlag(RefreshType.Data))
+		{
+			LoadTopBar();
+			CharacterScreenManager.Instance.SelectCharacter(PlayerSave.currentCharacterId, PlayerSave.currentOutfitIndex);
+		}
+	}
+
+	private void PrepareSlideIns()
+	{
+		_allowShowingSlideIns = true;
+		ReadyForNextSlide();
 	}
 
 	private void OnDestroy()
 	{
-		if (!stoppingFromEditor)
-		{
-			Missions instance = Missions.Instance;
-			instance.onMissionComplete = (Missions.MissionCompleteHandler)Delegate.Remove(instance.onMissionComplete, new Missions.MissionCompleteHandler(OnMissionCompleted));
-			Missions instance2 = Missions.Instance;
-			instance2.onMissionSetComplete = (Missions.MissionSetCompleteHandler)Delegate.Remove(instance2.onMissionSetComplete, new Missions.MissionSetCompleteHandler(OnMissionSetCompleted));
-			PlayerInfo instance3 = PlayerInfo.Instance;
-			instance3.OnPickedUpLetter = (Action)Delegate.Remove(instance3.OnPickedUpLetter, new Action(OnLetterPickedUp));
-			PlayerInfo instance4 = PlayerInfo.Instance;
-			instance4.OnTokenCollected = (Action<Characters.CharacterType>)Delegate.Remove(instance4.OnTokenCollected, new Action<Characters.CharacterType>(OnTokenPickUp));
-		}
+		MissionsManager.onMissionComplete -= OnMissionCompleted;
+		MissionsManager.onMissionSetComplete -= OnMissionSetCompleted;
+		WordHuntManager.OnPickedUpLetter -= OnLetterPickedUp;
+		CharacterManager.characterUnlocked -= OnCharacterUnlocked;
+		CharacterManager.outfitUnlocked -= OnOutfitUnlocked;
+		OnWillNavigateToScreen -= OnWillNavigateToScreenHandler;
+		AppRefreshHandler.willRefresh -= OnWillRefresh;
+		AppRefreshHandler.hasRefreshed -= OnHasRefreshed;
 	}
 
 	private void Start()
@@ -183,76 +795,178 @@ public class UIScreenController : MonoBehaviour
 		{
 			ShowMainMenu();
 		}
-		PlayerInfo.Instance.BragCompleted();
-		if (DeviceInfo.formFactor == DeviceInfo.FormFactor.iPad)
+		PlayerSave.bragScoreThreshold = PlayerSave.highScore;
+		MissionInfo[] missionInfo = MissionsManager.Instance.GetMissionInfo();
+		if (missionInfo[0].complete && missionInfo[1].complete && missionInfo[2].complete)
 		{
-			backgroundTexture.GetComponent<UIStretch>().relativeSize = Vector2.one;
+			PlayerSave.missionSetCompletedCount++;
+			MissionsManager.Instance.currentMissionSet++;
+			LogWarning("you completed all missions but was not sent to next mission set, this should never happen, but this fixes it");
+		}
+		LoadTopBar();
+		PreloadAllSlideIn();
+		UpdateNguiTouchThresholds();
+		EnableGeneralDebugLabelIfNeeded();
+		WordHuntManager.instance.DownloadDailyIfExpired();
+	}
+
+	private void LoadTopBar()
+	{
+		if (_topBar == null)
+		{
+			UIWidget component = _topBarContainer.GetComponent<UIWidget>();
+			if (!_hasSetTopBarContainer)
+			{
+				component.bottomAnchor.absolute += ((!SafeArea.IsRestricted) ? (-1) : (-SafeArea.OFFSET_TOP - 1));
+				component.ResetAndUpdateAnchors();
+				_hasSetTopBarContainer = true;
+			}
+			_topBar = UnityEngine.Object.Instantiate(_topBarPrefab, _topBarContainer);
+			_topBar.transform.Reset();
+			_topBar.Init(new TopBar.TopBarPayload
+			{
+				width = component.width,
+				height = component.height
+			});
+		}
+	}
+
+	private void _SetApplicationPause(bool isApplicationPaused)
+	{
+		if (isApplicationPaused)
+		{
+			_isApplicationPaused = true;
+			UpdateAppPopup.AllowAgainThisSession();
+			LogFlurry();
+			OnApplicationPaused__BackingField.SafeInvoke();
 		}
 		else
 		{
-			backgroundTexture.GetComponent<UIStretch>().relativeSize = new Vector2(1.0667f, 1.2f);
+			_isApplicationPaused = false;
 		}
-		MissionInfo[] missionInfo = Missions.Instance.GetMissionInfo();
-		if (missionInfo[0].complete && missionInfo[1].complete && missionInfo[2].complete)
-		{
-			Missions.Instance.currentMissionSet++;
-			Debug.LogWarning("you completed all missions but was not sent to next mission set, this should never happen, but this fixes it");
-		}
-		Wrapper.DumpGameObject("UIScreenController.Start ()", this);
+		_isApplicationResuming = !_isApplicationPaused;
 	}
 
-	private void OnApplicationPause(bool paused)
+	private void _SetApplicationFocus(bool _isApplicationFocus)
 	{
-		if (paused)
+		_isApplicationFocused = _isApplicationFocus;
+		if (Application.platform != RuntimePlatform.WindowsEditor && Application.platform != RuntimePlatform.OSXEditor)
 		{
-			if (_screenStack.Count > 0 && _screenStack.Peek() == "IngameUI")
+			_SetApplicationPause(!_isApplicationFocus);
+			if (Application.platform == RuntimePlatform.Android && !DeviceUtility.isKindleDevice && !_isApplicationFocus && Peek(_screenStack) == "IngameUI" && !Game.Instance.isDead)
+			{
+				SingletonMonoBehaviour<TimeScaleManager>.Instance.TimeScale = 0f;
+			}
+		}
+	}
+
+	public void DebugSetApplicationPause(bool isApplicationPaused)
+	{
+		_SetApplicationPause(isApplicationPaused);
+	}
+
+	public void DebugSetApplicationFocus(bool isApplicationFocused)
+	{
+		_SetApplicationFocus(isApplicationFocused);
+	}
+
+	private void LateUpdate()
+	{
+		if (_isApplicationResuming)
+		{
+			_isApplicationResuming = false;
+			if (_screenStack.Count > 0 && Peek(_screenStack) == "IngameUI" && (Game.Instance == null || !Game.Instance.isDead) && (!_popupActive || !(Peek(_popupQueue) == "ConsumablesPopup")))
 			{
 				PushScreen(null, "PauseUI");
 			}
-			PlayerInfo.Instance.SaveIfDirty();
+			if (OnApplicationResumed__BackingField != null)
+			{
+				OnApplicationResumed__BackingField();
+			}
+		}
+	}
+
+	private void Update()
+	{
+		if (!Input.GetKeyDown(KeyCode.Escape) || IsInAppPurchaseOverlayVisible())
+		{
+			return;
+		}
+		if (IsAdsOverlayVisible())
+		{
+			HideAdsOverlay();
+			return;
+		}
+		string text = string.Empty;
+		if (!isShowingPopup)
+		{
+			string text2 = Peek(_screenStack);
+			if (!string.IsNullOrEmpty(text2) && _cachedScreens.ContainsKey(text2))
+			{
+				_cachedScreens[text2].BackButtonPressed();
+				text = text2;
+			}
+		}
+		else
+		{
+			string currentPopupName = GetCurrentPopupName();
+			if (!string.IsNullOrEmpty(currentPopupName) && _cachedScreens.ContainsKey(currentPopupName))
+			{
+				_cachedScreens[currentPopupName].BackButtonPressed();
+				text = currentPopupName;
+			}
+		}
+		Flurry.LogEventWithAParameter("Back button pressed", "Screen Name", (!string.IsNullOrEmpty(text)) ? text : "Null");
+	}
+
+	private void OnApplicationPause(bool isApplicationPaused)
+	{
+		_SetApplicationPause(isApplicationPaused);
+	}
+
+	private void OnApplicationFocus(bool isFocused)
+	{
+		_SetApplicationFocus(isFocused);
+	}
+
+	private void UpdateNguiTouchThresholds()
+	{
+		float touchClickThreshold = ((!(Screen.dpi > 0f)) ? 30f : (0.1f * Screen.dpi));
+		UICamera.first.touchDragThreshold = 1f;
+		UICamera.first.touchClickThreshold = touchClickThreshold;
+	}
+
+	private void LogFlurry()
+	{
+		string currentPopupName = GetCurrentPopupName();
+		string topScreenName = GetTopScreenName();
+		string eventName = ((Application.platform == RuntimePlatform.Android) ? "Home button pressed" : ((Application.platform != RuntimePlatform.IPhonePlayer) ? "Editor back btn pressed" : "Back button pressed"));
+		if (!string.IsNullOrEmpty(currentPopupName))
+		{
+			if (!string.IsNullOrEmpty(currentPopupName) && !string.IsNullOrEmpty(topScreenName))
+			{
+				Flurry.LogEventWithAParameter(eventName, "Screen Name", topScreenName + "_" + currentPopupName);
+			}
+			else if (!string.IsNullOrEmpty(currentPopupName))
+			{
+				Flurry.LogEventWithAParameter(eventName, "Screen Name", currentPopupName);
+			}
+			else if (!string.IsNullOrEmpty(topScreenName))
+			{
+				Flurry.LogEventWithAParameter(eventName, "Screen Name", topScreenName);
+			}
+			else
+			{
+				Flurry.LogEventWithAParameter(eventName, "Screen Name", "NO SCREEN");
+			}
 		}
 	}
 
 	public void FacebookLogIn(bool loggedIn)
 	{
-		if (_screenStack.Count > 0)
-		{
-			if (_screenStack.Peek() == "FriendsUI_offline")
-			{
-				if (loggedIn)
-				{
-					_SwitchScreen("FriendsUI_online");
-				}
-			}
-			else if (_screenStack.Peek() == "FriendsUI_online")
-			{
-				if (loggedIn)
-				{
-					_SwitchScreen("FriendsUI_online");
-				}
-			}
-			else if (_screenStack.Peek() == "LeaderboardUI_online")
-			{
-				if (loggedIn)
-				{
-					_SwitchScreen("LeaderboardUI_online");
-				}
-			}
-			else if (_screenStack.Peek() == "LeaderboardUI_offline")
-			{
-				if (loggedIn)
-				{
-					_SwitchScreen("LeaderboardUI_offline");
-				}
-			}
-			else if (_screenStack.Peek() == "GameoverUI" && loggedIn)
-			{
-				_cachedScreens["GameoverUI"].GetComponent<UIGameOverHelper>().FacebookLoggedIn();
-			}
-		}
 		if (loggedIn)
 		{
-			Missions.Instance.PlayerDidThis(Missions.MissionTarget.FacebookLoggedIn);
+			MissionsManager.Instance.PlayerDidThis(MissionTarget.FacebookLoggedIn);
 		}
 	}
 
@@ -263,24 +977,38 @@ public class UIScreenController : MonoBehaviour
 
 	private IEnumerator ShowMainMenuCoroutine()
 	{
-		while (Time.realtimeSinceStartup < LoadLevelCtrl.continueTime)
+		if (Application.isEditor)
 		{
-			yield return null;
+			while (PoolManager.Working)
+			{
+				yield return null;
+			}
+		}
+		else
+		{
+			while (!LoadLevelCtrl.startupFinished)
+			{
+				yield return null;
+			}
 		}
 		ThemeManager.Instance.ForceRefresh();
-		_ActivateScreen("FrontUI");
+		yield return null;
+		_hasShownFrontScreenBefore = true;
+		_ActivateScreen("FrontScreen");
 	}
 
 	public void GameOverTriggered()
 	{
-		PlayerInfo.Instance.RunCompleted();
-		Missions.Instance.inRun = false;
-		_ActivateScreen("GameoverUI");
+		if (!GetTopScreenName().Equals("GameOverScreen"))
+		{
+			GameStats.Instance.RunCompleted();
+			MissionsManager.Instance.inRun = false;
+			_ActivateScreen("GameOverScreen");
+		}
 	}
 
 	public void QueueMessage(string message)
 	{
-		Debug.Log("Showing message: " + message);
 		_QueueMessage(message);
 	}
 
@@ -288,39 +1016,99 @@ public class UIScreenController : MonoBehaviour
 	{
 		if (Game.Instance != null)
 		{
-			Missions.Instance.inRun = false;
+			MissionsManager.Instance.inRun = false;
 			Game.Instance.StartTopMenu();
 			Game.Instance.TriggerPause(false);
 		}
-		_ActivateScreen("FrontUI");
+		PayWeeklyHuntIfNeeded();
+		_ActivateScreen("FrontScreen");
+	}
+
+	private void PayWeeklyHuntIfNeeded()
+	{
+		List<CelebrationReward> weeklyHuntRewardsToUnlock = RewardManager.GetWeeklyHuntRewardsToUnlock();
+		foreach (CelebrationReward item in weeklyHuntRewardsToUnlock)
+		{
+			PayoutCelebrationReward(item);
+		}
+	}
+
+	public void PayoutCelebrationReward(CelebrationReward reward)
+	{
+		if (reward.rewardType == CelebrationRewardType.topRun)
+		{
+			TopRunRewardHelper.TrackRewardStats(reward);
+			TopRunEventsHandler.instance.TriggerOnTopRunChanged(this, new TournamentChangedEventArgs());
+		}
+		else if (reward.rewardType == CelebrationRewardType.powerup)
+		{
+			InventorySave.IncreaseAmount(reward.upgradeType, reward.amount);
+		}
+		else if (reward.rewardType == CelebrationRewardType.coins)
+		{
+			InventorySave.IncreaseCoins(reward.amount, reward.CelebrationRewardOrigin.ToString());
+		}
+		else if (reward.rewardType == CelebrationRewardType.token)
+		{
+			CharacterManager.CollectToken(reward.characterId, reward.amount);
+		}
+		else if (reward.rewardType == CelebrationRewardType.trophy)
+		{
+			PlayerSave.UnlockTrophy(reward.trophyType);
+		}
+		else if (reward.rewardType == CelebrationRewardType.keys)
+		{
+			InventorySave.IncreaseKeys(reward.amount, reward.CelebrationRewardOrigin.ToString());
+		}
+		RewardManager.RewardPaidOut(reward);
+	}
+
+	public bool IsCelebrationPopupBlocked()
+	{
+		string currentPopupName = GetCurrentPopupName();
+		if (!currentPopupName.IsNullOrEmpty())
+		{
+			return GetScreenFromCache(currentPopupName).BlocksCelebrationPopup();
+		}
+		string topScreenName = GetTopScreenName();
+		if (!topScreenName.IsNullOrEmpty())
+		{
+			return GetScreenFromCache(topScreenName).BlocksCelebrationPopup();
+		}
+		return false;
 	}
 
 	public string GetTopScreenName()
 	{
 		if (_screenStack != null && _screenStack.Count > 0)
 		{
-			return _screenStack.Peek();
+			return Peek(_screenStack);
 		}
 		return null;
 	}
 
-	public string GetCurrentPopupName()
+	public string GetTopScreenFlurryName()
 	{
-		if (_popupQueue != null && _popupQueue.Count > 0)
+		return GetScreenFromCache(GetTopScreenName()).GetFlurryName();
+	}
+
+	public UIScreen GetScreenFromCache(string screenName)
+	{
+		if (_cachedScreens.ContainsKey(screenName))
 		{
-			return _popupQueue.Peek();
+			return _cachedScreens[screenName];
 		}
 		return null;
 	}
 
-	public void PushScreen(GameObject sender)
+	public void PushScreen(string screenName)
 	{
-		PushScreen(sender, string.Empty);
+		ABTestManager.CountPages(screenName);
+		PushScreen(null, screenName);
 	}
 
 	public void PushScreen(GameObject sender, string screenOverride)
 	{
-		Debug.Log("PushScreen: ");
 		string text = string.Empty;
 		if (screenOverride != string.Empty)
 		{
@@ -328,65 +1116,589 @@ public class UIScreenController : MonoBehaviour
 		}
 		else
 		{
-			Debug.Log("sender is null: " + sender);
-			if (sender.GetComponent<UIButtonChangeScreen>() != null)
+			UIButtonChangeScreen component = sender.GetComponent<UIButtonChangeScreen>();
+			if (component != null)
 			{
-				text = sender.GetComponent<UIButtonChangeScreen>().ScreenNameToOpen;
-			}
-			if (sender.GetComponent<BackBtnBehaviourAndroid>() != null)
-			{
-				text = sender.GetComponent<BackBtnBehaviourAndroid>().ScreenNameToOpen;
+				text = component.GetScreenOrPopupName();
 			}
 		}
-		if (_screenNamesWithOnlineVersion.Contains(text))
+		if (text == "FrontScreen")
 		{
-			text = ((!SocialManager.instance.consolidatedFriendsCompleted || (!Social.localUser.authenticated && !SocialManager.instance.facebookIsLoggedIn)) ? (text + "_offline") : (text + "_online"));
-		}
-		_ActivateScreen(text);
-		if (text == "IngameUI")
-		{
-			_cachedScreens[text].GetComponent<UIIngameUpdater>().TriggerInGameUI();
-			if (!UIIngameUpdater.isCountingDown())
+			string topScreenName = GetTopScreenName();
+			if (!string.IsNullOrEmpty(topScreenName))
 			{
-				Missions.Instance.inRun = true;
+				switch (topScreenName)
+				{
+				case "FriendsUI":
+					UIScreens.friendsMenu_lastScreen = topScreenName;
+					break;
+				case "LeaderboardUI":
+					UIScreens.friendsMenu_lastScreen = topScreenName;
+					break;
+				case "TopRunUI":
+					UIScreens.friendsMenu_lastScreen = "TopRunUI";
+					break;
+				case "CharacterScreen":
+				case "BoardScreen":
+				case "AwardsScreen":
+					UIScreens.meMenu_lastScreen = topScreenName;
+					break;
+				case "UpgradeScreen":
+				case "FreeStuffScreen":
+				case "StoreScreen":
+					UIScreens.shopMenu_lastScreen = topScreenName;
+					break;
+				}
 			}
 		}
-		else if (text == "PauseUI" && Game.Instance != null)
+		if (text.Equals("FrontScreen") && !string.IsNullOrEmpty(GetTopScreenName()) && GetTopScreenName().Equals("GameOverScreen"))
 		{
-			Game.Instance.TriggerPause(true);
-			Missions.Instance.PlayerDidThis(Missions.MissionTarget.StayInOneLane, (int)(Time.time - Character.Instance.sameLaneTimeStamp));
+			GoToMainMenuFromGame(sender);
 		}
-	}
-
-	public void SwitchScreen(GameObject sender)
-	{
-		string empty = string.Empty;
-		empty = sender.GetComponent<UIButtonChangeScreen>().ScreenNameToOpen;
-		if (_screenNamesWithOnlineVersion.Contains(empty))
+		else if ((!(text == "PauseUI") || (Game.Instance != null && !Game.Instance.isDead)) && (!(Peek(_screenStack) == "PauseUI") || !(text == "IngameUI") || !_cachedScreens["PauseUI"].GetComponent<PauseScreen>().IsWaiting()))
 		{
-			empty = ((!SocialManager.instance.consolidatedFriendsCompleted || (!Social.localUser.authenticated && !SocialManager.instance.facebookIsLoggedIn)) ? (empty + "_offline") : (empty + "_online"));
+			_ActivateScreen(text);
 		}
-		_SwitchScreen(empty);
 	}
 
 	public void BackToPrevious()
 	{
-		_BackToPreviousScreen();
+		BackToPreviousScreen();
+	}
+
+	private UIScreen _ActivateScreen(string screenName)
+	{
+		bool flag = true;
+		UIScreen uIScreen;
+		if (_cachedScreens.ContainsKey(screenName))
+		{
+			if (_screenStack.Count > 0)
+			{
+				int num = _screenStack.LastIndexOf(screenName);
+				if (num >= 0)
+				{
+					flag = false;
+					if (num < _screenStack.Count - 1)
+					{
+						int num2 = num + 1;
+						int num3 = _screenStack.Count - num2;
+						for (int i = num2; i < num2 + num3; i++)
+						{
+							_cachedScreens[_screenStack[i]].HideIfActive();
+						}
+						_screenStack.RemoveRange(num2, num3);
+					}
+				}
+			}
+			uIScreen = _cachedScreens[screenName];
+		}
+		else
+		{
+			uIScreen = _LoadScreenToCache(screenName, _screenLayer);
+			if (uIScreen == null)
+			{
+				return null;
+			}
+		}
+		if (flag)
+		{
+			if (_screenStack.Count > 0)
+			{
+				UIScreen uIScreen2 = _cachedScreens[_screenStack[_screenStack.Count - 1]];
+				uIScreen2.HideIfActive();
+			}
+			_screenStack.Add(screenName);
+		}
+		_ShowScreen(screenName, uIScreen);
+		return uIScreen;
+	}
+
+	private void _ShowScreen(string screenName, UIScreen screen)
+	{
+		_SetBackground(!_screenNamesWithoutBackground.Contains(screenName));
+		OnWillShowScreen__BackingField.SafeInvoke(screenName);
+		OnWillNavigateToScreen__BackingField.SafeInvoke(screenName);
+		topBar.ShowTopBar(screen.ShouldShowTopBar());
+		screen.ShowIfInactive();
+		if (screenName == "GameOverScreen")
+		{
+			_cachedScreens[screenName].GetComponent<GameOverScreen>().SetupBeforeMysteryBox();
+			if (RewardManager.rewardsToUnlockCount > 0)
+			{
+				QueuePopup("CelebrationPopup");
+			}
+			else
+			{
+				_cachedScreens[screenName].GetComponent<GameOverScreen>().SetupAfterMysteryBox();
+			}
+		}
+		OnChangedScreen__BackingField.SafeInvoke(screenName);
+		OnNavigatedToScreen__BackingField.SafeInvoke(screenName);
+		ScreenDidChange(screenName);
+	}
+
+	public void SwitchScreen(string screenName)
+	{
+		string text = Pop(_screenStack);
+		if (!string.IsNullOrEmpty(text))
+		{
+			_cachedScreens[text].HideIfActive();
+			_ActivateScreen(screenName);
+		}
+		else
+		{
+			SDebug.LogError("UIScreenController: Tried to open null screen from a button!");
+		}
+	}
+
+	public void BackToPreviousScreen()
+	{
+		if (_screenStack.Count > 1)
+		{
+			string key = Pop(_screenStack);
+			_cachedScreens[key].HideIfActive();
+			key = Peek(_screenStack);
+			_cachedScreens[key].ShowIfInactive();
+			_SetBackground(!_screenNamesWithoutBackground.Contains(key));
+			ScreenDidChange(key);
+		}
+		else
+		{
+			LogError("Tried to remove the only screen in the stack. You dun goofed.", this);
+		}
+	}
+
+	private void ScreenDidChange(string newScreenName)
+	{
+		if (newScreenName != "IngameUI")
+		{
+			messageHelper.DisableShowLabel();
+		}
+		TryQueuePayoutPopups();
+		if (newScreenName == "FrontScreen" || newScreenName == "GameOverScreen")
+		{
+			HouseKeeper.RefreshOnlineSettingsAndInappsIfNeeded();
+		}
+	}
+
+	private void _SetBackground(bool active)
+	{
+		if (active)
+		{
+			if (!_cachedScreens.ContainsKey("NotebookScreen"))
+			{
+				_LoadScreenToCache("NotebookScreen", _backgroundLayer);
+			}
+			_cachedScreens["NotebookScreen"].ShowIfInactive();
+			CoroutineUtil.StartCoroutine(DelayHideMainCamera());
+			return;
+		}
+		if (_cachedScreens.ContainsKey("NotebookScreen"))
+		{
+			_cachedScreens["NotebookScreen"].HideIfActive();
+		}
+		if (mainCamera == null)
+		{
+			mainCamera = Camera.main;
+		}
+		mainCamera.enabled = true;
+		_enabledMainCameraInThisFrame = true;
+		Kiloo.Common.Timer.Timer.ExecuteNextFrame(() =>
+		{
+			_enabledMainCameraInThisFrame = false;
+		});
+	}
+
+	private IEnumerator DelayHideMainCamera()
+	{
+		yield return new WaitForEndOfFrame();
+		if (!_enabledMainCameraInThisFrame)
+		{
+			if (mainCamera == null)
+			{
+				mainCamera = Camera.main;
+			}
+			mainCamera.enabled = false;
+		}
+	}
+
+	private UIScreen _LoadScreenToCache(string screenName, GameObject destinationParent)
+	{
+		string text = ((!(destinationParent == _popupLayer)) ? "Prefabs/Screens/" : "Prefabs/Popups/");
+		UIScreen uIScreen = Resources.Load<UIScreen>(text + screenName);
+		if (uIScreen == null)
+		{
+			SDebug.LogError("Attempted to load invalid screenName: " + screenName);
+			return null;
+		}
+		UIScreen uIScreen2 = UnityEngine.Object.Instantiate(uIScreen, destinationParent.transform);
+		uIScreen2.transform.Reset();
+		uIScreen2.name = uIScreen2.name.Replace("(Clone)", string.Empty);
+		uIScreen2.screenName = screenName;
+		_cachedScreens.Add(screenName, uIScreen2);
+		uIScreen2.InitializeScreen();
+		return uIScreen2;
+	}
+
+	public static bool ShouldShowOnlineScreen()
+	{
+		if (Globals.DEBUG_USE_DEBUG_LOGIN_STATE)
+		{
+			return true;
+		}
+		return SocialManager.instance.facebookIsLoggedIn || SocialManager.instance.facebookState == SocialManager.FacebookState.LoggingIn || SocialManagerIOS.instance.gameCenterState != SocialManagerIOS.GCState.LoggedOut;
+	}
+
+	private string Peek(List<string> list)
+	{
+		if (list.Count > 0)
+		{
+			return list[list.Count - 1];
+		}
+		return string.Empty;
+	}
+
+	private string Pop(List<string> list)
+	{
+		string result = string.Empty;
+		if (list.Count > 0)
+		{
+			result = list[list.Count - 1];
+			list.RemoveAt(list.Count - 1);
+		}
+		return result;
+	}
+
+	private string QueuePeek(List<string> list)
+	{
+		string result = string.Empty;
+		if (list != null && list.Count > 0)
+		{
+			result = list[0];
+		}
+		return result;
+	}
+
+	private string Dequeue(List<string> list)
+	{
+		string result = string.Empty;
+		if (list.Count > 0)
+		{
+			result = list[0];
+			list.RemoveAt(0);
+		}
+		return result;
+	}
+
+	public void ShowUnlockAnimationForCharacter(Characters.CharacterId ctype, int themeIndex = 0)
+	{
+		CelebrationReward celebrationReward = new CelebrationReward();
+		celebrationReward.CelebrationRewardOrigin = CelebrationRewardOrigin.CharacterUnlock;
+		celebrationReward.rewardType = CelebrationRewardType.character;
+		celebrationReward.characterId = ctype;
+		celebrationReward.characterOutfitIndex = themeIndex;
+		RewardManager.AddRewardToUnlock(celebrationReward);
+		PushCelebrationPopup();
+	}
+
+	public void ShowUnlockAnimationForHoverboard(Boards.BoardId boardId, Hoverboard.BoardAbility boardPower = Hoverboard.BoardAbility.None)
+	{
+		CelebrationReward celebrationReward = new CelebrationReward();
+		celebrationReward.CelebrationRewardOrigin = CelebrationRewardOrigin.BoardUnlock;
+		celebrationReward.rewardType = CelebrationRewardType.specialBoard;
+		celebrationReward.boardId = boardId;
+		celebrationReward.boardPower = boardPower;
+		RewardManager.AddRewardToUnlock(celebrationReward);
+		PushCelebrationPopup();
+	}
+
+	public void ShowRewardAnimationForBundlePurchase(List<InAppItemModel.BundleItem> bundleContent, string kilooAnalyticsSourceId)
+	{
+		foreach (InAppItemModel.BundleItem item in bundleContent)
+		{
+			CelebrationReward celebrationReward = new CelebrationReward();
+			celebrationReward.CelebrationRewardOrigin = CelebrationRewardOrigin.BundleUnlock;
+			celebrationReward.kilooAnalyticsSourceId = kilooAnalyticsSourceId;
+			bool flag = true;
+			switch (item.type)
+			{
+			case InAppItemModel.ItemType.Board:
+				if (item.boardId == Boards.BoardId.starterPackBoard01)
+				{
+					celebrationReward.boardId = item.boardId;
+					celebrationReward.rewardType = CelebrationRewardType.welcomePackBoard;
+				}
+				break;
+			case InAppItemModel.ItemType.Coins:
+				celebrationReward.rewardType = CelebrationRewardType.coins;
+				celebrationReward.amount = item.amount;
+				break;
+			case InAppItemModel.ItemType.Keys:
+				celebrationReward.rewardType = CelebrationRewardType.keys;
+				celebrationReward.amount = item.amount;
+				break;
+			case InAppItemModel.ItemType.Hoverboards:
+				celebrationReward.rewardType = CelebrationRewardType.powerup;
+				celebrationReward.upgradeType = UpgradeType.hoverboard;
+				celebrationReward.amount = item.amount;
+				break;
+			case InAppItemModel.ItemType.Headstarts:
+				celebrationReward.rewardType = CelebrationRewardType.powerup;
+				celebrationReward.upgradeType = UpgradeType.headstart2000;
+				celebrationReward.amount = item.amount;
+				break;
+			case InAppItemModel.ItemType.Scoreboosters:
+				celebrationReward.rewardType = CelebrationRewardType.powerup;
+				celebrationReward.upgradeType = UpgradeType.scorebooster;
+				celebrationReward.amount = item.amount;
+				break;
+			default:
+				flag = false;
+				break;
+			}
+			if (flag)
+			{
+				RewardManager.AddRewardToUnlock(celebrationReward);
+			}
+		}
+		RewardManager.canShowMultipleQueuedCelebrations = true;
+		PushPopup("CelebrationPopup");
+	}
+
+	public void ShowUnlockAnimationForHoverboardBundle(Boards.BoardId boardId, List<HoverboardThemes.ThemeIdentifier> bundledThemes)
+	{
+		CelebrationReward celebrationReward = new CelebrationReward();
+		celebrationReward.CelebrationRewardOrigin = CelebrationRewardOrigin.BoardBundleUnlock;
+		celebrationReward.rewardType = CelebrationRewardType.boardBundle;
+		celebrationReward.boardId = boardId;
+		celebrationReward.bundledThemes = bundledThemes;
+		RewardManager.AddRewardToUnlock(celebrationReward);
+		PushCelebrationPopup();
+	}
+
+	private void ClearPopupsAndScreens()
+	{
+		for (int num = _popupQueue.Count - 1; num >= 0; num--)
+		{
+			if (!_excludedScreensFromClear.Contains(_popupQueue[num]))
+			{
+				RemovePopup(_popupQueue[num]);
+			}
+		}
+		Dictionary<string, UIScreen> dictionary = new Dictionary<string, UIScreen>();
+		foreach (string key in _cachedScreens.Keys)
+		{
+			UIScreen uIScreen = _cachedScreens[key];
+			if (!_excludedScreensFromClear.Contains(key))
+			{
+				uIScreen.HideIfActive();
+				UnityEngine.Object.Destroy(uIScreen.gameObject);
+			}
+			else
+			{
+				dictionary.Add(key, uIScreen);
+			}
+		}
+		_cachedScreens = dictionary;
+		_screenStack.Clear();
+		_delayedPopups.Clear();
+	}
+
+	private void MemoryWarningClearUnusedPopupsAndScreens()
+	{
+		Dictionary<string, UIScreen> dictionary = new Dictionary<string, UIScreen>();
+		foreach (string key in _cachedScreens.Keys)
+		{
+			UIScreen uIScreen = _cachedScreens[key];
+			if (!_excludedScreensFromMemoryCleanup.Contains(key) && !uIScreen.isActive)
+			{
+				uIScreen.HideIfActive();
+				UnityEngine.Object.Destroy(uIScreen.gameObject);
+			}
+			else
+			{
+				dictionary.Add(key, uIScreen);
+			}
+		}
+		_cachedScreens = dictionary;
+		_screenStack.Clear();
+		_delayedPopups.Clear();
+	}
+
+	private void ClearSlideIns()
+	{
+		_slideInQueue.Clear();
+		_slideInActive = false;
+		foreach (UISlideIn allSlideIn in _allSlideIns)
+		{
+			allSlideIn.gameObject.Kill();
+		}
+		_slideHasPreloaded = false;
+		_allSlideIns.Clear();
+	}
+
+	public string GetCurrentPopupName()
+	{
+		return QueuePeek(_popupQueue);
+	}
+
+	public bool IsPopupQueueEmpty()
+	{
+		return _popupQueue.Count <= 0;
+	}
+
+	public bool IsPopupInQueue(string popupName)
+	{
+		return _popupQueue.Any((string pName) => pName == popupName);
+	}
+
+	public bool IsPopupInQueue(params string[] popupNames)
+	{
+		return _popupQueue.Any((string pName) => popupNames.ToList().Any((string n) => n == pName));
+	}
+
+	public void PushPopup(GameObject sender)
+	{
+		string screenOrPopupName = sender.GetComponent<UIButtonChangeScreen>().GetScreenOrPopupName();
+		PushPopup(screenOrPopupName);
+	}
+
+	public void PushPopup(string popupName)
+	{
+		int num = -1;
+		string text = QueuePeek(_popupQueue);
+		if (!string.IsNullOrEmpty(text) && _cachedScreens.ContainsKey(text))
+		{
+			UIPanel[] componentsInChildren = _cachedScreens[text].GetComponentsInChildren<UIPanel>(true);
+			UIPanel[] array = componentsInChildren;
+			foreach (UIPanel uIPanel in array)
+			{
+				if (uIPanel.depth > num)
+				{
+					num = uIPanel.depth;
+				}
+			}
+		}
+		_popupQueue.Insert(0, popupName);
+		_ActivateNextPopup(text);
+		if (!_cachedScreens.ContainsKey(popupName))
+		{
+			return;
+		}
+		UIPanel[] componentsInChildren2 = _cachedScreens[popupName].GetComponentsInChildren<UIPanel>(true);
+		int num2 = -1;
+		if (componentsInChildren2 == null || componentsInChildren2.Length <= 0)
+		{
+			return;
+		}
+		UIPanel componentInChildren = _cachedScreens[popupName].GetComponentInChildren<UIPanel>();
+		if (componentInChildren != null && num > -1)
+		{
+			num2 = num + 1 - componentInChildren.depth;
+		}
+		if (num2 > -1)
+		{
+			UIPanel[] array2 = componentsInChildren2;
+			for (int j = 0; j < array2.Length; j++)
+			{
+				array2[j].depth += num2;
+			}
+		}
+	}
+
+	public void QueuePopup(string popupName)
+	{
+		messageHelper.DisableShowLabel();
+		_popupQueue.Add(popupName);
+		if (!_popupActive)
+		{
+			_ActivateNextPopup(string.Empty);
+		}
+	}
+
+	private void _ActivateNextPopup(string oldPopupName = "")
+	{
+		string empty = string.Empty;
+		if (_popupQueue.Count > 0)
+		{
+			string text = QueuePeek(_popupQueue);
+			bool flag = false;
+			foreach (string item in _popupQueue)
+			{
+				if (!_cachedScreens.ContainsKey(item))
+				{
+					continue;
+				}
+				UIScreen uIScreen = _cachedScreens[item];
+				if (uIScreen.isActive)
+				{
+					flag = true;
+					if (item != text)
+					{
+						uIScreen.LoseFocus();
+						continue;
+					}
+					uIScreen.GainFocus();
+					topBar.ShowTopBar(uIScreen.ShouldShowTopBar());
+				}
+			}
+			ActivateModelAnchors(false);
+			string topScreenName = GetTopScreenName();
+			if (!flag && !string.IsNullOrEmpty(topScreenName) && _cachedScreens.ContainsKey(topScreenName))
+			{
+				UIScreen uIScreen2 = _cachedScreens[topScreenName];
+				if (uIScreen2.isActive)
+				{
+					uIScreen2.LoseFocus();
+				}
+			}
+			if (!_cachedScreens.ContainsKey(text))
+			{
+				UIScreen uIScreen3 = _LoadScreenToCache(text, _popupLayer);
+				if (uIScreen3 == null)
+				{
+					return;
+				}
+			}
+			if (text == "CelebrationPopup" && _screenStack.Count > 0 && _screenStack[_screenStack.Count - 1] == "GameOverScreen")
+			{
+				RewardManager.canShowMultipleQueuedCelebrations = true;
+			}
+			UIScreen uIScreen4 = _cachedScreens[text];
+			if (uIScreen4 != null && !uIScreen4.isActive)
+			{
+				if (oldPopupName != string.Empty)
+				{
+					uIScreen4.parentScreen = oldPopupName;
+				}
+				topBar.ShowTopBar(uIScreen4.ShouldShowTopBar());
+				uIScreen4.ShowIfInactive();
+			}
+			_popupActive = true;
+			OnChangedScreen__BackingField.SafeInvoke(text);
+			empty = text;
+		}
+		else
+		{
+			ActivateModelAnchors(true);
+			empty = string.Empty;
+		}
+		OnPopupShown__BackingField.SafeInvoke(empty);
+	}
+
+	private void ActivateModelAnchors(bool active)
+	{
+		NGUITools.SetActive(UIModelController.Instance.CharacterAnchor, active, false);
+		NGUITools.SetActive(UIModelController.Instance.GameOverAnchor, active, false);
+		NGUITools.SetActive(UIModelController.Instance.CelebrationPopupAnchor, active, false);
+		NGUITools.SetActive(UIModelController.Instance.PauseScreenAnchor, active, false);
+		_PauseAnimations(!active, MenuElements3D.transform);
 	}
 
 	public static void QueueFacebookPayoutPopup()
 	{
 		_facebookPayoutPopupQueued = true;
-		if (isInstanced)
-		{
-			Instance.TryQueuePayoutPopups();
-		}
-	}
-
-	public static void QueueGameCenterPayoutPopup()
-	{
-		_gameCenterPayoutPopupQueued = true;
-		if (isInstanced)
+		if (IsInstanced)
 		{
 			Instance.TryQueuePayoutPopups();
 		}
@@ -394,74 +1706,258 @@ public class UIScreenController : MonoBehaviour
 
 	private void TryQueuePayoutPopups()
 	{
-		if ((!_facebookPayoutPopupQueued && !_gameCenterPayoutPopupQueued) || _screenStack == null || _screenStack.Count <= 0)
+		if (_facebookPayoutPopupQueued && _screenStack != null && _screenStack.Count > 0)
 		{
-			return;
-		}
-		string item = _screenStack.Peek();
-		if (!PAYOUT_DISALLOWED_SCREENS.Contains(item))
-		{
-			if (_facebookPayoutPopupQueued)
+			string item = Peek(_screenStack);
+			if (!PAYOUT_DISALLOWED_SCREENS.Contains(item))
 			{
-				QueuePopup("FacebookPayoutPopup");
+				FacebookRewardsInfo.PayoutRewardIfPossible();
 				_facebookPayoutPopupQueued = false;
 			}
-			if (_gameCenterPayoutPopupQueued)
-			{
-				QueuePopup("GameCenterPayoutPopup");
-				_gameCenterPayoutPopupQueued = false;
-			}
-		}
-		else
-		{
-			Debug.Log("Cannot show payout popup on this screen");
 		}
 	}
 
-	public void QueuePopup(string popupName)
+	public void QueuePopupRightAfterCurrentActivePopup(string popupName)
 	{
-		_QueuePopup(popupName);
+		string value = QueuePeek(_popupQueue);
+		if (!string.IsNullOrEmpty(value))
+		{
+			_popupQueue.Insert(1, popupName);
+		}
+		else
+		{
+			QueuePopup(popupName);
+		}
 	}
 
 	public void QueuePopup(GameObject sender)
 	{
-		string screenNameToOpen = sender.GetComponent<UIButtonChangeScreen>().ScreenNameToOpen;
-		_QueuePopup(screenNameToOpen);
+		string screenOrPopupName = sender.GetComponent<UIButtonChangeScreen>().GetScreenOrPopupName();
+		QueuePopup(screenOrPopupName);
 	}
 
-	public void QueueMysteryBox()
+	public void PushCelebrationPopup()
 	{
-		string text = string.Empty;
+		CelebrationReward[] rewardsToUnlockForCelebration = RewardManager.GetRewardsToUnlockForCelebration();
+		if (rewardsToUnlockForCelebration.Length == 0)
+		{
+			return;
+		}
+		string empty = string.Empty;
 		if (_popupQueue.Count > 0)
 		{
-			text = _popupQueue.Peek();
-			if (text == "MysteryBoxPopup")
+			empty = QueuePeek(_popupQueue);
+			if (empty == "CelebrationPopup")
 			{
 				return;
 			}
-			_RemovePopup();
 		}
-		_QueuePopup("MysteryBoxPopup");
-		if (text != string.Empty)
+		if (_popupQueue.Count > 0)
 		{
-			_QueuePopup(text);
+			PushPopup("CelebrationPopup");
+		}
+		else
+		{
+			QueuePopup("CelebrationPopup");
 		}
 	}
 
-	public void ClosePopup(GameObject go = null)
+	public void CloseAllPopups()
 	{
-		Debug.Log("ClosePopup");
-		_RemovePopup();
+		List<string> list = new List<string>();
+		foreach (string item in _popupQueue)
+		{
+			list.Add(item);
+		}
+		list.ForEach(RemovePopup);
+	}
+
+	public void CloseActivePopups(string popupToStopAt)
+	{
+		List<string> list = new List<string>();
+		if (_popupQueue.Contains(popupToStopAt))
+		{
+			foreach (string item in _popupQueue)
+			{
+				if (!_cachedScreens.ContainsKey(item))
+				{
+					continue;
+				}
+				UIScreen uIScreen = _cachedScreens[item];
+				if (uIScreen.isActive)
+				{
+					list.Add(item);
+					if (item == popupToStopAt)
+					{
+						break;
+					}
+				}
+			}
+		}
+		foreach (string item2 in list)
+		{
+			RemovePopup(item2);
+		}
+	}
+
+	public void ClosePopup()
+	{
+		RemovePopup(string.Empty);
+	}
+
+	[Obsolete("Use ClosePopup() without GameObject parameter.")]
+	public void ClosePopup(GameObject go)
+	{
+		RemovePopup(string.Empty);
+	}
+
+	public void ClosePopup(string screenName)
+	{
+		RemovePopup(screenName);
+	}
+
+	public void DebugCloseAllPopups()
+	{
+		for (int num = _popupQueue.Count - 1; num >= 0; num--)
+		{
+			RemovePopup(_popupQueue[num]);
+		}
+	}
+
+	private void _PauseAnimations(bool pause, Transform t)
+	{
+		foreach (Transform item in t)
+		{
+			_PauseAnimations(pause, item);
+		}
+		if (t.GetComponent<CharacterModel>() != null)
+		{
+			if (pause)
+			{
+				t.GetComponent<CharacterModel>().StopIdleAnimations();
+			}
+			else if (Peek(_screenStack) == "BoardScreen")
+			{
+				HoverboardModelPreviewFactory.Instance.ResetTeleportFX();
+			}
+			else if (t.gameObject.activeInHierarchy)
+			{
+				t.GetComponent<CharacterModel>().StartIdleAnimations(UIModelController.ModelScreen.Character);
+			}
+		}
+	}
+
+	public void SaveAndDelayPopups()
+	{
+		doSaveAndDelayRemainingPopups = false;
+		foreach (string item in _popupQueue)
+		{
+			_delayedPopups.Add(item);
+		}
+		_popupQueue.Clear();
+	}
+
+	public void RequeueDelayedPopups()
+	{
+		foreach (string delayedPopup in _delayedPopups)
+		{
+			QueuePopup(delayedPopup);
+		}
+		_delayedPopups.Clear();
+	}
+
+	private void RemovePopup(string popupName = "")
+	{
+		if (_popupQueue.Count < 1)
+		{
+			return;
+		}
+		if (popupName == string.Empty)
+		{
+			popupName = Dequeue(_popupQueue);
+		}
+		else
+		{
+			_popupQueue.Remove(popupName);
+		}
+		UIScreen value;
+		if (_cachedScreens.TryGetValue(popupName, out value))
+		{
+			value.HideIfActive();
+			value.parentScreen = string.Empty;
+		}
+		OnPopupClosed__BackingField.SafeInvoke(popupName);
+		_popupActive = false;
+		if (_popupQueue.Count == 0)
+		{
+			string topScreenName = GetTopScreenName();
+			OnChangedScreen__BackingField.SafeInvoke(topScreenName);
+			if (!string.IsNullOrEmpty(topScreenName) && _cachedScreens.ContainsKey(topScreenName))
+			{
+				UIScreen uIScreen = _cachedScreens[topScreenName];
+				uIScreen.GainFocus();
+				topBar.ShowTopBar(uIScreen.ShouldShowTopBar());
+			}
+		}
+		if (doSaveAndDelayRemainingPopups)
+		{
+			SaveAndDelayPopups();
+		}
+		_ActivateNextPopup(string.Empty);
+		if (popupName == "CelebrationPopup")
+		{
+			if (_screenStack.Count > 0 && GetTopScreenName() != "GameOverScreen")
+			{
+				_cachedScreens[_screenStack[_screenStack.Count - 1]].ShowIfInactive();
+				string currentPopupName = GetCurrentPopupName();
+				if (isShowingPopup && (currentPopupName == "StorePopup" || currentPopupName == "NotEnoughCurrencyPopup"))
+				{
+					ActivateModelAnchors(false);
+				}
+			}
+			if (GetTopScreenName() == "GameOverScreen")
+			{
+				_cachedScreens["GameOverScreen"].GetComponent<GameOverScreen>().SetupAfterMysteryBox();
+			}
+		}
+		if (_popupQueue.Count == 0 && OnLastPopupClosed__BackingField != null)
+		{
+			if (!ignoreLastPopupClosed)
+			{
+				OnLastPopupClosed__BackingField();
+			}
+			else
+			{
+				ignoreLastPopupClosed = false;
+			}
+		}
+	}
+
+	public int GetAmountOfCachedScreens()
+	{
+		int result = 0;
+		if (_cachedScreens != null)
+		{
+			result = _cachedScreens.Count;
+		}
+		return result;
 	}
 
 	public void SpawnCollectText(Vector3 startPosition, string text)
 	{
-		UILabel uILabel = NGUITools.AddWidget<UILabel>(superPopupAnchor);
+		UILabel uILabel = _overlayLayer.AddWidget<UILabel>();
+		Utility.SetLayerRecursively(uILabel.gameObject.transform, _overlayLayer.layer);
 		uILabel.text = text;
 		uILabel.transform.position = new Vector3(startPosition.x, startPosition.y, uILabel.cachedTransform.position.z);
-		uILabel.font = FloatingTextFont;
-		uILabel.color = new Color(50f / 51f, 66f / 85f, 0.23529412f, 0f);
-		uILabel.cachedTransform.localScale = new Vector3(17f, 17f, 1f);
+		uILabel.trueTypeFont = FloatingTextFont;
+		uILabel.fontSize = 20;
+		uILabel.supportEncoding = false;
+		uILabel.multiLine = false;
+		uILabel.keepCrispWhenShrunk = UILabel.Crispness.Always;
+		uILabel.overflowMethod = UILabel.Overflow.ResizeFreely;
+		uILabel.MakePixelPerfect();
+		uILabel.color = new Color(250f / 255f, 198f / 255f, 60f / 255f, 0f);
+		uILabel.gameObject.AddComponent<UIPanel>().depth = 11;
 		StartCoroutine(AnimateCollectText(uILabel));
 	}
 
@@ -503,474 +1999,265 @@ public class UIScreenController : MonoBehaviour
 		}
 	}
 
-	private void AddBackButtonBehaviorForAndroid(string screenName)
+	public void SetCoinRewardAmount(int coins)
 	{
-		Debug.Log("screenName : " + screenName);
-		BackBtnBehaviourAndroid component = _cachedScreens[screenName].GetComponent<BackBtnBehaviourAndroid>();
-		if (!component)
-		{
-			_cachedScreens[screenName].AddComponent<BackBtnBehaviourAndroid>();
-			switch (screenName)
-			{
-			case "FrontUI":
-				_cachedScreens[screenName].GetComponent<BackBtnBehaviourAndroid>().screenChangeType = BackBtnBehaviourAndroid.ScreenChangeType.ExitGame;
-				break;
-			case "FriendsUI_offline":
-			case "FriendsUI_online":
-			case "TokensUI":
-			case "LeaderboardUI_offline":
-			case "LeaderboardUI_online":
-			case "CharacterScreen":
-			case "UpgradesUI_shop":
-			case "CoinsUI_shop":
-			case "GameoverUI":
-				_cachedScreens[screenName].GetComponent<BackBtnBehaviourAndroid>().screenChangeType = BackBtnBehaviourAndroid.ScreenChangeType.PushScreen;
-				_cachedScreens[screenName].GetComponent<BackBtnBehaviourAndroid>().ScreenNameToOpen = "FrontUI";
-				break;
-			case "PauseUI":
-				_cachedScreens[screenName].GetComponent<BackBtnBehaviourAndroid>().screenChangeType = BackBtnBehaviourAndroid.ScreenChangeType.PushScreen;
-				_cachedScreens[screenName].GetComponent<BackBtnBehaviourAndroid>().ScreenNameToOpen = "IngameUI";
-				break;
-			case "IngameUI":
-				_cachedScreens[screenName].GetComponent<BackBtnBehaviourAndroid>().screenChangeType = BackBtnBehaviourAndroid.ScreenChangeType.PushScreen;
-				_cachedScreens[screenName].GetComponent<BackBtnBehaviourAndroid>().ScreenNameToOpen = "PauseUI";
-				break;
-			}
-		}
+		_missionSetSlideIn.NewCoinAmount(coins);
 	}
 
-	private void _ActivateScreen(string screenName)
+	private void PreloadAllSlideIn()
 	{
-		UIModelController.Instance.ClearModels();
-		if (_cachedScreens.ContainsKey(screenName))
-		{
-			GameObject gameObject = _cachedScreens[screenName];
-			if (_screenStack.Contains(screenName))
-			{
-				while (_screenStack.Contains(screenName) && _screenStack.Peek() != screenName)
-				{
-					string key = _screenStack.Pop();
-					_cachedScreens[key].SetActiveRecursively(false);
-				}
-			}
-			else
-			{
-				_cachedScreens[_screenStack.Peek()].SetActiveRecursively(false);
-				_screenStack.Push(screenName);
-			}
-			gameObject.SetActiveRecursively(true);
-			Wrapper.DumpGameObject(gameObject);
-			gameObject.BroadcastMessage("CreatePanel", SendMessageOptions.DontRequireReceiver);
-		}
-		else
-		{
-			if (_screenStack.Count > 0)
-			{
-				_cachedScreens[_screenStack.Peek()].SetActiveRecursively(false);
-			}
-			_screenStack.Push(screenName);
-			GameObject prefab = Resources.Load("Prefabs/Screens/" + screenName, typeof(GameObject)) as GameObject;
-			GameObject gameObject2 = NGUITools.AddChild(overlayAnchor, prefab);
-			_cachedScreens.Add(screenName, gameObject2);
-			Wrapper.DumpGameObject(gameObject2);
-			gameObject2.BroadcastMessage("CreatePanel", SendMessageOptions.DontRequireReceiver);
-		}
-		AddBackButtonBehaviorForAndroid(screenName);
-		switch (screenName)
-		{
-		case "GameoverUI":
-			UIModelController.Instance.ActivateGameOverModel();
-			_cachedScreens[screenName].GetComponent<UIGameOverHelper>().SetupBeforeMysteryBox();
-			if (PlayerInfo.Instance.mysteryBoxesToUnlockCount > 0)
-			{
-				_QueuePopup("MysteryBoxPopup");
-			}
-			else
-			{
-				_cachedScreens[screenName].GetComponent<UIGameOverHelper>().SetupAfterMysteryBox();
-			}
-			break;
-		case "FriendsUI_online":
-		case "LeaderboardUI_online":
-			Debug.Log("Getting an online screen!");
-			SocialManager.instance.UpdateFriendScores(_cachedScreens[screenName].GetComponent<UISocialScreen>().ReloadFriends);
-			_cachedScreens[screenName].GetComponent<UISocialScreen>().ReloadFriends();
-			break;
-		case "FriendsUI_offline":
-		case "LeaderboardUI_offline":
-			_cachedScreens[screenName].SendMessage("InitOfflineScreen", SendMessageOptions.DontRequireReceiver);
-			break;
-		}
-		if (screenName == "UpgradesUI_shop")
-		{
-			_upgradesWasShown = true;
-			_timescaleBeforeUpgradeUI = Time.timeScale;
-			Time.timeScale = 0f;
-		}
-		else if (_upgradesWasShown)
-		{
-			_upgradesWasShown = false;
-			Time.timeScale = _timescaleBeforeUpgradeUI;
-		}
-		SetBackground(!_screenNamesWithoutBackground.Contains(screenName));
-		Action<string> onChangedScreen = OnChangedScreen;
-		if (onChangedScreen != null)
-		{
-			onChangedScreen(screenName);
-		}
-		Wrapper.DumpGameObject(this.gameObject);
-		ScreenDidChange(screenName);
-	}
-
-	private void _SwitchScreen(string screenName)
-	{
-		string key = _screenStack.Pop();
-		_cachedScreens[key].SetActiveRecursively(false);
-		_ActivateScreen(screenName);
-	}
-
-	private void _BackToPreviousScreen()
-	{
-		if (_screenStack.Count > 1)
-		{
-			string key = _screenStack.Pop();
-			_cachedScreens[key].SetActiveRecursively(false);
-			key = _screenStack.Peek();
-			_cachedScreens[key].SetActiveRecursively(true);
-			SetBackground(!_screenNamesWithoutBackground.Contains(key));
-			ScreenDidChange(key);
-		}
-		else
-		{
-			Debug.LogError("Tried to remove the only screen in the stack. You dun goofed.", this);
-		}
-		Wrapper.DumpGameObject("UIScreenController._BackToPreviousScreen ()", this);
-	}
-
-	private void ScreenDidChange(string newScreenName)
-	{
-		messageHelper.SetTemporaryHidden(newScreenName != "IngameUI");
-		Flurry.LogEvent("UI Screen " + newScreenName);
-		InvokeChartboostDelayed(0.1f);
-		TryQueuePayoutPopups();
-		if (newScreenName == "FrontUI" || newScreenName == "GameoverUI")
-		{
-			HouseKeeper.RefreshOnlineSettingsAndInappsIfNeeded();
-		}
-		if (newScreenName == "FrontUI" && _cachedScreens[GetTopScreenName()].GetComponent<FrontScreen>().buttonsHaveTweened && PlayerInfo.Instance.shouldShowMission2Popup && !PlayerInfo.Instance.hasShownMission2Popup)
-		{
-			ShowUpdateAppPopUp();
-			PlayerInfo.Instance.shouldShowMission2Popup = false;
-			PlayerInfo.Instance.hasShownMission2Popup = true;
-			_QueuePopup("TutorialEndGameMissionsPopup");
-		}
-	}
-
-	public void ShowUpdateAppPopUp()
-	{
-		UpdateApp.ShowIfNeeded();
-	}
-
-	private void InvokeChartboostDelayed(float delay)
-	{
-		_chartboostDelaySecondsLeft = delay;
-		if (!_runningChartboostDelayCoroutine)
-		{
-			StartCoroutine(DelayedChartboostNotifyCoroutine());
-		}
-	}
-
-	private IEnumerator DelayedChartboostNotifyCoroutine()
-	{
-		if (!_runningChartboostDelayCoroutine)
-		{
-			_runningChartboostDelayCoroutine = true;
-			float lastRealTime = Time.realtimeSinceStartup;
-			while (_chartboostDelaySecondsLeft > 0f)
-			{
-				float realTime = Time.realtimeSinceStartup;
-				float deltaRealTime = realTime - lastRealTime;
-				lastRealTime = realTime;
-				_chartboostDelaySecondsLeft -= deltaRealTime;
-				yield return null;
-			}
-			string screenName = GetTopScreenName();
-			if (!string.IsNullOrEmpty(screenName))
-			{
-				ChartBoostManager.instance.GameScreenChanged(screenName);
-			}
-			_runningChartboostDelayCoroutine = false;
-		}
-	}
-
-	private void _QueuePopup(string name)
-	{
-		if (!name.Equals("CoinsUI_quick"))
-		{
-			_popupQueue.Enqueue(name);
-			if (!_popupActive)
-			{
-				_ActivateNextPopup();
-			}
-		}
-	}
-
-	private void _ActivateNextPopup()
-	{
-		if (_popupQueue.Count > 0)
-		{
-			_PauseAnimations(true, MenuElements3D.transform);
-			NGUITools.SetActive(MenuElements3D, false);
-			string text = _popupQueue.Peek();
-			if (!_cachedScreens.ContainsKey(text))
-			{
-				GameObject prefab = Resources.Load("Prefabs/Popups/" + text, typeof(GameObject)) as GameObject;
-				GameObject value = NGUITools.AddChild(popupAnchor, prefab);
-				_cachedScreens.Add(text, value);
-			}
-			_cachedScreens[text].SetActiveRecursively(true);
-			Wrapper.DumpGameObject("UIScreenController.__ActivateNextPopup ()", _cachedScreens[text]);
-			if (text == "MysteryBoxPopup")
-			{
-				mainCamera.enabled = false;
-				_cachedScreens[text].GetComponent<MysteryBoxHandler>().SetupMysteryBoxScreen();
-			}
-			else if (text == "BragPopup")
-			{
-				_cachedScreens[text].GetComponent<BragPopupHandler>().SetupBragPopup();
-			}
-			_cachedScreens[text].BroadcastMessage("CreatePanel", SendMessageOptions.DontRequireReceiver);
-			_popupActive = true;
-			if (text == "UpgradesUI_quick")
-			{
-				_upgradesWasShown = true;
-				_timescaleBeforeUpgradeUI = Time.timeScale;
-				Time.timeScale = 0f;
-			}
-			else if (_upgradesWasShown)
-			{
-				_upgradesWasShown = false;
-				Time.timeScale = _timescaleBeforeUpgradeUI;
-			}
-			BackBtnBehaviourAndroid component = _cachedScreens[text].GetComponent<BackBtnBehaviourAndroid>();
-			if (component == null && text != "MysteryBoxPopup")
-			{
-				_cachedScreens[text].AddComponent<BackBtnBehaviourAndroid>();
-				_cachedScreens[text].GetComponent<BackBtnBehaviourAndroid>().screenChangeType = BackBtnBehaviourAndroid.ScreenChangeType.ClosePopup;
-			}
-			Action<string> onChangedScreen = OnChangedScreen;
-			if (onChangedScreen != null)
-			{
-				onChangedScreen(text);
-			}
-		}
-		else
-		{
-			NGUITools.SetActive(MenuElements3D, true);
-			_PauseAnimations(false, MenuElements3D.transform);
-			if (_upgradesWasShown)
-			{
-				_upgradesWasShown = false;
-				Time.timeScale = _timescaleBeforeUpgradeUI;
-			}
-		}
-	}
-
-	public void PauseAnimations(bool pause, Transform trans)
-	{
-		Debug.LogWarning("This method is not supposed to be used outside of testing.");
-		_PauseAnimations(pause, trans);
-	}
-
-	private void _PauseAnimations(bool pause, Transform trans)
-	{
-		foreach (Transform tran in trans)
-		{
-			_PauseAnimations(pause, tran);
-		}
-		if (trans.GetComponent<CharacterModel>() != null)
-		{
-			if (pause)
-			{
-				trans.GetComponent<CharacterModel>().StopIdleAnimations();
-			}
-			else
-			{
-				trans.GetComponent<CharacterModel>().StartIdleAnimations();
-			}
-		}
-	}
-
-	private void _RemovePopup()
-	{
-		if (_popupQueue.Count < 1)
+		if (_slideHasPreloaded)
 		{
 			return;
 		}
-		string text = _popupQueue.Dequeue();
-		_cachedScreens[text].SetActiveRecursively(false);
-		_popupActive = false;
-		if (_popupQueue.Count == 0)
+		_slideHasPreloaded = true;
+		_missionSlideIn = InstantiateSlideIn<UISlideInMissionHelper>();
+		_missionSetSlideIn = InstantiateSlideIn<UISlideInMissionSetHelper>();
+		_lettersSlideIn = InstantiateSlideIn<UISlideInLettersHelper>();
+		_unlockSlideIn = InstantiateSlideIn<UISlideInUnlock>();
+		_errorSlideIn = InstantiateSlideIn<UISlideInErrorMessage>();
+		_weeklyHuntSlideIn = InstantiateSlideIn<UISlideInItemHunt>();
+		_bragSlideIn = InstantiateSlideIn<UISlideInBrag>();
+		_slideInText = InstantiateSlideIn<UISlideInText>();
+		_videoPayoutSlideIn = InstantiateSlideIn<UISlideInVideoPayoutHelper>();
+		_offerWallSlideIn = InstantiateSlideIn<UISlideInOfferPayoutHelper>();
+		_awardsSlideIn = InstantiateSlideIn<UISlideInAwards>();
+		_facebookSlideIn = InstantiateSlideIn<UISlideInFacebook>();
+		_topRunTimerSlideIn = InstantiateSlideIn<UISlideInTopRunTimer>();
+		_characterEventSlideIn = InstantiateSlideIn<UISlideInCharacterEventHelper>();
+		_characterEventRewardSlideIn = InstantiateSlideIn<UISlideInCharacterEventRewardHelper>();
+		_adsRemovedSlideIn = InstantiateSlideIn<UISlideInAdsRemoved>();
+		_giftSlideIn = InstantiateSlideIn<UISlideInGift>();
+		_firstPurchaseBonusSlideIn = InstantiateSlideIn<UiSlideInFirstPurchaseBonus>();
+		_cloudSaveSlideIn = InstantiateSlideIn<UISlideInCloudSave>();
+		_cloudSaveMessageSlideIn = InstantiateSlideIn<UISlideInCloudSaveMessage>();
+		foreach (UISlideIn allSlideIn in _allSlideIns)
 		{
-			Action<string> onChangedScreen = OnChangedScreen;
-			if (onChangedScreen != null)
-			{
-				onChangedScreen(GetTopScreenName());
-			}
-		}
-		_ActivateNextPopup();
-		if (text == "MysteryBoxPopup")
-		{
-			if (mainCamera != null)
-			{
-				mainCamera.enabled = true;
-			}
-			if (_screenStack.Peek() == "GameoverUI")
-			{
-				_cachedScreens[_screenStack.Peek()].GetComponent<UIGameOverHelper>().SetupAfterMysteryBox();
-			}
-		}
-		if (_popupQueue.Count == 0)
-		{
-			ChartBoostManager.instance.LastQueuedPopupsClosed(GetTopScreenName());
+			allSlideIn.StartCoroutine(allSlideIn.PreloadSlideIn());
 		}
 	}
 
-	private void SetBackground(bool state)
+	private T InstantiateSlideIn<T>() where T : UISlideIn
 	{
-		string text = "NotebookPanel";
-		if (state)
-		{
-			if (!_cachedScreens.ContainsKey(text))
-			{
-				GameObject prefab = Resources.Load("Prefabs/Screens/" + text, typeof(GameObject)) as GameObject;
-				GameObject value = NGUITools.AddChild(backgroundAnchor, prefab);
-				_cachedScreens.Add(text, value);
-			}
-			mainCamera.enabled = false;
-			backgroundTexture.enabled = true;
-			backgroundTexture.SendMessage("CreatePanel", SendMessageOptions.DontRequireReceiver);
-			_cachedScreens[text].SetActiveRecursively(true);
-			_cachedScreens[text].BroadcastMessage("CreatePanel", SendMessageOptions.DontRequireReceiver);
-		}
-		else
-		{
-			if (_cachedScreens.ContainsKey(text))
-			{
-				_cachedScreens[text].SetActiveRecursively(false);
-			}
-			backgroundTexture.enabled = false;
-			mainCamera.enabled = true;
-		}
-		Wrapper.DumpGameObject("UIScreenController.SetBackground ()", this);
+		T val = SlideInData.instance.InstantiateSlideIn<T>(_overlayLayer.transform);
+		_allSlideIns.Add(val);
+		return val;
 	}
 
-	private void OnMissionCompleted(string message)
+	private void OnPurchaseSuccess(string productId, bool wasRestored, IPurchaseValidationResult validationResult)
 	{
-		QueueSlideIn(SlideInType.Mission, message);
+		InAppItemModel inAppItemModel = coinAndKeyOffers.Find((InAppItemModel x) => x.itemId == productId);
+		if (inAppItemModel != null)
+		{
+			if (productId.Contains("coins"))
+			{
+				_instance.QueueSlideIn(new SlideIn
+				{
+					type = SlideInData.SlideInType.OfferWall,
+					stringValue = inAppItemModel.payoutAmount.ToString(),
+					purchase = true
+				});
+			}
+			if (productId.Contains("key"))
+			{
+				_instance.QueueSlideIn(new SlideIn
+				{
+					type = SlideInData.SlideInType.OfferWall,
+					stringValue = inAppItemModel.payoutAmount.ToString(),
+					iconName = "icon_key_cloud",
+					purchase = true
+				});
+			}
+		}
+	}
+
+	private void OnMissionCompleted(string message, int missionIndex)
+	{
+		if (GetTopScreenName() != "ChallengesScreen" && GetTopScreenName() != "PauseUI" && GetCurrentPopupName() != "DebugSettingsPopup")
+		{
+			QueueSlideIn(new SlideIn
+			{
+				type = SlideInData.SlideInType.Mission,
+				stringValue = message
+			});
+		}
 	}
 
 	private void OnMissionSetCompleted()
 	{
-		Missions.Instance.PlayerDidThis(Missions.MissionTarget.ReachMissionSet);
-		QueueSlideIn(SlideInType.MissionSet, string.Empty);
+		MissionsManager.Instance.PlayerDidThis(MissionTarget.ReachMissionSet);
+		if (GetTopScreenName() != "ChallengesScreen" && GetTopScreenName() != "PauseUI" && GetCurrentPopupName() != "DebugSettingsPopup")
+		{
+			QueueSlideIn(new SlideIn
+			{
+				type = SlideInData.SlideInType.MissionSet
+			});
+		}
 	}
 
 	private void OnLetterPickedUp()
 	{
-		QueueSlideIn(SlideInType.Letters, string.Empty);
+		QueueSlideIn(new SlideIn
+		{
+			type = SlideInData.SlideInType.Letters
+		});
 	}
 
-	private void OnTokenPickUp(Characters.CharacterType type)
+	private void OnCharacterUnlocked(Characters.CharacterId id, bool unlockedByRestore)
 	{
-		if (Characters.characterData[type].Price <= PlayerInfo.Instance.GetCollectedTokens(type))
+		if (!unlockedByRestore)
 		{
-			QueueSlideIn(SlideInType.Character, Characters.characterData[type].modelName);
-			Flurry.LogEventWithAParameter("Character unlocked", "Id", Characters.characterData[type].modelName.ToLower());
+			if (Characters.characterData.ContainsKey(id) && Characters.characterData[id].unlockType == PurchaseData.UnlockType.Tokens)
+			{
+				RewardManager.canShowMultipleQueuedCelebrations = true;
+			}
+			else
+			{
+				RewardManager.canShowMultipleQueuedCelebrations = false;
+			}
+			ShowUnlockAnimationForCharacter(id);
 		}
 	}
 
-	public void QueueSlideIn(SlideInType type, string payload = "")
+	private void OnOutfitUnlocked(Characters.CharacterId id, int outfitIndex)
 	{
-		SlideIn slideIn = new SlideIn();
-		slideIn.type = type;
-		slideIn.payload = payload;
-		_slideInQueue.Enqueue(slideIn);
-		if (!slideInActive)
+		Outfit outfitForCharacter = Outfits.GetOutfitForCharacter(id, outfitIndex);
+		if (outfitForCharacter != null && outfitForCharacter.unlockType == PurchaseData.UnlockType.Tokens)
 		{
-			_ShowSlideIn();
+			RewardManager.canShowMultipleQueuedCelebrations = true;
 		}
+		else
+		{
+			RewardManager.canShowMultipleQueuedCelebrations = false;
+		}
+		ShowUnlockAnimationForCharacter(id, outfitIndex);
+	}
+
+	private void OnWillNavigateToScreenHandler(string screen)
+	{
+		bool flag = screen == "IngameUI";
+		SetMenuCamerasEnabled(!flag);
+	}
+
+	private void SetMenuCamerasEnabled(bool state)
+	{
+		Camera3D.enabled = state;
+		Camera3DClip.enabled = state;
+		Camera3DOverlay.enabled = state;
+		CameraOverlay2dClipping.enabled = state;
+	}
+
+	public void QueueErrorMessageSlidein(string message)
+	{
+		QueueSlideIn(new SlideIn
+		{
+			type = SlideInData.SlideInType.ErrorMessage,
+			stringValue = message
+		});
+	}
+
+	public void QueueSlideIn(SlideIn slideIn)
+	{
+		if (!AgeRestriction.waitForAgeRestriction && !UniqueAlreadyInQueue(slideIn.type))
+		{
+			_slideInQueue.Add(slideIn);
+			if (!_slideInActive && _allowShowingSlideIns)
+			{
+				ShowSlideIn();
+			}
+		}
+	}
+
+	private bool UniqueAlreadyInQueue(SlideInData.SlideInType type)
+	{
+		return _uniqueSlideInTypes.Contains(type) && _slideInQueue.Any((SlideIn s) => s.type == type);
 	}
 
 	public void ReadyForNextSlide()
 	{
-		slideInActive = false;
-		if (!slideInActive)
-		{
-			_ShowSlideIn();
-		}
+		_slideInActive = false;
+		ShowSlideIn();
 	}
 
-	private void _ShowSlideIn()
+	private void ShowSlideIn()
 	{
 		if (_slideInQueue.Count > 0)
 		{
-			SlideIn slideIn = _slideInQueue.Dequeue();
-			if (slideIn.type == SlideInType.Mission)
-			{
-				So.Instance.playSound(slideInFanfare);
-				missionSlideIn.SetupSlideInMission(slideIn.payload);
-			}
-			else if (slideIn.type == SlideInType.MissionSet)
-			{
-				So.Instance.playSound(slideInFanfare);
-				missionSetSlideIn.SetupSlideInMissionSet(PlayerInfo.Instance.rawMultiplier);
-			}
-			else if (slideIn.type == SlideInType.Letters)
-			{
-				So.Instance.playSound(slideInSound);
-				lettersSlideIn.SetupLetters();
-			}
-			else if (slideIn.type == SlideInType.Character)
-			{
-				So.Instance.playSound(slideInSound);
-				characterSlideIn.SetupSlideInUnlock(slideIn.payload);
-			}
-			else if (slideIn.type == SlideInType.LettersCompleteMysteryBox)
-			{
-				So.Instance.playSound(slideInFanfare);
-				missionSetSlideIn.SetupMysteryBox();
-			}
-			else if (slideIn.type == SlideInType.LettersCompleteCoins)
-			{
-				So.Instance.playSound(slideInFanfare);
-				missionSetSlideIn.SetupCoin();
-			}
-			else if (slideIn.type == SlideInType.DoubleCoins)
-			{
-				So.Instance.playSound(slideInFanfare);
-				characterSlideIn.SetupSlideInUnlock("Double Coins");
-			}
-			slideInActive = true;
+			SlideIn slideIn = _slideInQueue[0];
+			_slideInQueue.RemoveAt(0);
+			GetCachedSlideIn(slideIn.type).SetupSlideIn(slideIn);
+			So.Instance.playSound(SlideInData.instance.GetSlideInSound(slideIn));
+			_slideInActive = true;
+		}
+	}
+
+	private UISlideIn GetCachedSlideIn(SlideInData.SlideInType slideType)
+	{
+		switch (slideType)
+		{
+		case SlideInData.SlideInType.CharacterEventWordReward:
+			return _characterEventRewardSlideIn;
+		case SlideInData.SlideInType.CharacterEventWord:
+			return _characterEventSlideIn;
+		case SlideInData.SlideInType.TopRunTimer:
+			return _topRunTimerSlideIn;
+		case SlideInData.SlideInType.Mission:
+			return _missionSlideIn;
+		case SlideInData.SlideInType.MissionSet:
+		case SlideInData.SlideInType.LettersCompleteMysteryBox:
+		case SlideInData.SlideInType.LettersCompleteCoins:
+			return _missionSetSlideIn;
+		case SlideInData.SlideInType.Letters:
+			return _lettersSlideIn;
+		case SlideInData.SlideInType.Unlock:
+			return _unlockSlideIn;
+		case SlideInData.SlideInType.ErrorMessage:
+			return _errorSlideIn;
+		case SlideInData.SlideInType.OfferWall:
+			return _offerWallSlideIn;
+		case SlideInData.SlideInType.WeeklyHunt:
+			return _weeklyHuntSlideIn;
+		case SlideInData.SlideInType.Brag:
+			return _bragSlideIn;
+		case SlideInData.SlideInType.Text:
+			return _slideInText;
+		case SlideInData.SlideInType.VideoPayout:
+			return _videoPayoutSlideIn;
+		case SlideInData.SlideInType.Awards:
+			return _awardsSlideIn;
+		case SlideInData.SlideInType.Facebook:
+			return _facebookSlideIn;
+		case SlideInData.SlideInType.RemoveAds:
+			return _adsRemovedSlideIn;
+		case SlideInData.SlideInType.Gift:
+			return _giftSlideIn;
+		case SlideInData.SlideInType.FirstPurchaseBonus:
+			return _firstPurchaseBonusSlideIn;
+		case SlideInData.SlideInType.CloudSave:
+			return _cloudSaveSlideIn;
+		case SlideInData.SlideInType.CloudSaveMessage:
+			return _cloudSaveMessageSlideIn;
+		default:
+			return null;
 		}
 	}
 
 	public void ReadyForNextMessage()
 	{
-		messageShowing = false;
+		_messageShowing = false;
 		_ShowNextMessage();
 	}
 
 	private void _QueueMessage(string message)
 	{
 		_messageQueue.Enqueue(message);
-		if (!messageShowing)
+		if (!_messageShowing)
 		{
 			_ShowNextMessage();
 		}
-		if (!slideInActive)
+		if (!_slideInActive)
 		{
-			_ShowSlideIn();
+			ShowSlideIn();
 		}
 	}
 
@@ -980,29 +2267,328 @@ public class UIScreenController : MonoBehaviour
 		{
 			string message = _messageQueue.Dequeue();
 			messageHelper.ShowMessage(message);
-			messageShowing = true;
+			_messageShowing = true;
 		}
 	}
 
-	public void ShowInAppPurchaseOverlay()
+	public void ShowInAppPurchaseOverlay(string overlayText)
 	{
-		inAppPurchaseOverlay.SetActiveRecursively(true);
-		Camera3D.enabled = false;
+		if (inAppPurchaseOverlay != null)
+		{
+			InAppPurchaseOverlay component = inAppPurchaseOverlay.GetComponent<InAppPurchaseOverlay>();
+			if (component != null)
+			{
+				component.UpdateLabel(overlayText);
+			}
+			inAppPurchaseOverlay.SetActive(true);
+			if (!Game.Instance.IsInGame.Value)
+			{
+				Camera3D.enabled = false;
+			}
+		}
 	}
 
 	public void HideInAppPurchaseOverlay()
 	{
-		inAppPurchaseOverlay.SetActiveRecursively(false);
-		Camera3D.enabled = true;
+		inAppPurchaseOverlay.SetActive(false);
+		if (!Game.Instance.IsInGame.Value)
+		{
+			Camera3D.enabled = true;
+		}
+	}
+
+	public void DelayedHideInAppPurchaseOverlay()
+	{
+		if (inAppPurchaseOverlay.activeSelf)
+		{
+			CoroutineUtil.StartCoroutine(HideInAppPurchaceOverlayDelayedCoroutine());
+		}
+	}
+
+	private IEnumerator HideInAppPurchaceOverlayDelayedCoroutine()
+	{
+		yield return new WaitForSecondsRealtime(2f);
+		HideInAppPurchaseOverlay();
 	}
 
 	public bool IsInAppPurchaseOverlayVisible()
 	{
-		return inAppPurchaseOverlay.active;
+		return inAppPurchaseOverlay.activeInHierarchy;
 	}
 
-	public bool isPopupQueueEmpty()
+	public void ShowCloudSaveOverlay(string overlayText)
 	{
-		return _popupQueue.Count <= 0;
+		if (!(cloudSaveOverlay == null))
+		{
+			CloudSaveOverlay component = cloudSaveOverlay.GetComponent<CloudSaveOverlay>();
+			if (component != null)
+			{
+				component.UpdateLabel(overlayText);
+			}
+			cloudSaveOverlay.SetActive(true);
+			Kiloo.Common.Timer.Timer.ExecuteWithDelay(20f, () =>
+			{
+				cloudSaveOverlay.SetActive(false);
+			});
+		}
+	}
+
+	public void HideCloudSaveOverlay()
+	{
+		if (!(cloudSaveOverlay == null))
+		{
+			cloudSaveOverlay.SetActive(false);
+		}
+	}
+
+	public bool IsCloudSaveOverlayVisible()
+	{
+		if (cloudSaveOverlay == null)
+		{
+			return false;
+		}
+		return cloudSaveOverlay.activeInHierarchy;
+	}
+
+	public void ShowAdsOverlay()
+	{
+		adsOverlay.SetActive(true);
+	}
+
+	public void HideAdsOverlay()
+	{
+		StartCoroutine(HideAdsOverlayWithDelay(0.3f));
+		StartCoroutine(HideAdsOverlayWithDelay(0.3f));
+	}
+
+	private IEnumerator HideAdsOverlayWithDelay(float delay)
+	{
+		yield return CoroutineUtil.WaitForRealSeconds(delay);
+		adsOverlay.SetActive(false);
+	}
+
+	public bool IsAdsOverlayVisible()
+	{
+		return adsOverlay.activeInHierarchy;
+	}
+
+	public void ShowTransitionAdsOverlay()
+	{
+		transitionAdsOverlay.SetActive(true);
+		CoroutineUtil.StopCoroutine(_transitionAdsOverlayCoroutine);
+		_transitionAdsOverlayCoroutine = HideTransitionAdsOverlayWithDelay(0.5f);
+		StartCoroutine(_transitionAdsOverlayCoroutine);
+	}
+
+	private IEnumerator HideTransitionAdsOverlayWithDelay(float delay)
+	{
+		yield return new WaitForSeconds(delay);
+		transitionAdsOverlay.SetActive(false);
+	}
+
+	public void ShowDiskSpaceErrorOverlay()
+	{
+		videoAdsOverlay.SetActive(true);
+		_allowInputOnVideoAdsOverlay = false;
+	}
+
+	public void ShowVideoAdsOverlay(AdCacheSlotInfo adCacheSlotInfo)
+	{
+		_provider = AdSystemManager.GetLastShowedProviderForCacheSlot(_adCacheSlotInfo);
+		SetupVideoAdsOverlay();
+	}
+
+	public void ShowVideoAdsTransitionOverlay(AdLocationInfo adLocationInfo)
+	{
+		_adLocationInfo = adLocationInfo;
+		SetupVideoAdsOverlay();
+	}
+
+	public void SetupVideoAdsOverlay()
+	{
+		videoAdsOverlay.SetActive(true);
+		_allowInputOnVideoAdsOverlay = false;
+		videoAdsOverlayCloseButton.SetActive(false);
+		videoAdsOverlayLabel.text = Strings.Get("AD_OVERLAY_LOADING");
+		CoroutineUtil.StopCoroutine(_videoAdsOverlayInputCoroutine);
+		_videoAdsOverlayInputCoroutine = DelayInputOnOverlay();
+		CoroutineUtil.StartCoroutine(_videoAdsOverlayInputCoroutine);
+	}
+
+	public void HideVideoAdsOverlay(bool forceHide = false)
+	{
+		if (_allowInputOnVideoAdsOverlay || Globals.DEBUG_SKIP_VIDEO_ADS || forceHide)
+		{
+			videoAdsOverlayCloseButton.SetActive(false);
+			videoAdsOverlay.SetActive(false);
+		}
+		if (_allowInputOnVideoAdsOverlay && !forceHide)
+		{
+			Dictionary<string, string> dictionary = new Dictionary<string, string>();
+			dictionary.Add("Provider", _provider);
+			dictionary.Add("Location", _adLocationInfo.id);
+			Flurry.LogEventWithSeveralParameters("Manually closed ad overlay", dictionary);
+			HouseKeeper.TryRestoreSoundOptionAfterLostFocusIfNeeded();
+			if (OnOverlayManuallyClosed__BackingField != null)
+			{
+				OnOverlayManuallyClosed__BackingField();
+			}
+		}
+	}
+
+	private IEnumerator DelayInputOnOverlay()
+	{
+		yield return StartCoroutine(CoroutineUtil.WaitForRealSeconds(4f));
+		_allowInputOnVideoAdsOverlay = true;
+		videoAdsOverlayCloseButton.SetActive(true);
+		videoAdsOverlayLabel.text = Strings.Get("AD_OVERLAY_CANCEL");
+	}
+
+	public bool IsVideoAdsOverlayVisible()
+	{
+		return videoAdsOverlay.activeInHierarchy;
+	}
+
+	public bool IsAnyOverlayActive()
+	{
+		if (transitionAdsOverlay != null && transitionAdsOverlay.activeInHierarchy)
+		{
+			return true;
+		}
+		if (videoAdsOverlay != null && videoAdsOverlay.activeInHierarchy)
+		{
+			return true;
+		}
+		if (adsOverlay != null && adsOverlay.activeInHierarchy)
+		{
+			return true;
+		}
+		if (inAppPurchaseOverlay != null && inAppPurchaseOverlay.activeInHierarchy)
+		{
+			return true;
+		}
+		if (IsCloudSaveOverlayVisible())
+		{
+			return true;
+		}
+		if (OfferWallManager.instance != null && OfferWallManager.isOfferwallActive)
+		{
+			return true;
+		}
+		if (SocialManager.instance != null && SocialManager.instance.facebookState == SocialManager.FacebookState.LoggingIn)
+		{
+			return true;
+		}
+		return false;
+	}
+
+	private void EnableGeneralDebugLabelIfNeeded()
+	{
+		generalDebugLabel.SetActive((Globals.DEBUG ? true : false) && Globals.DEBUG_ENABLE_WATERMARK);
+	}
+
+	public void ToggleDebugLabelIfNeeded()
+	{
+		generalDebugLabel.SetActive(!generalDebugLabel.activeSelf && Globals.DEBUG && Globals.DEBUG_ENABLE_WATERMARK);
+	}
+
+	public void EnableGeneralAdsSystemDisableIndicatorIfNeeded()
+	{
+		_adsSystemDisableIndicator.SetActive(Globals.DEBUG && DebugSave.disableAdSystem && Globals.DEBUG_ENABLE_WATERMARK);
+	}
+
+	public void SetViewportRectXForCamera(Camera camera, float x)
+	{
+		if (camera != null)
+		{
+			Rect rect = camera.rect;
+			rect.x = x;
+			camera.rect = rect;
+		}
+	}
+
+	public void SetViewportRectYForCamera(Camera camera, float y)
+	{
+		if (camera != null)
+		{
+			Rect rect = camera.rect;
+			rect.y = y;
+			camera.rect = rect;
+		}
+	}
+
+	public void SetViewportRectWidthForCamera(Camera camera, float width)
+	{
+		if (camera != null)
+		{
+			Rect rect = camera.rect;
+			rect.width = width;
+			camera.rect = rect;
+		}
+	}
+
+	public void SetViewportRectHeightForCamera(Camera camera, float height)
+	{
+		if (camera != null)
+		{
+			Rect rect = camera.rect;
+			rect.height = height;
+			camera.rect = rect;
+		}
+	}
+
+	public void RecalculateViewportRectForClipCamera(Camera camera, bool popupSizedClip)
+	{
+		if (camera != null)
+		{
+			UICameraScreenClipping component = camera.GetComponent<UICameraScreenClipping>();
+			if (component != null)
+			{
+				component.CalculateClipping(popupSizedClip);
+			}
+		}
+	}
+
+	public void SetCameraToOrtographic(Camera camera, bool isOrtographic)
+	{
+		if (camera != null)
+		{
+			camera.orthographic = isOrtographic;
+			if (isOrtographic)
+			{
+				camera.nearClipPlane = -5f;
+			}
+			else
+			{
+				camera.nearClipPlane = 0.1f;
+			}
+		}
+	}
+
+	public void CalculateCameraFieldOfView(Camera camera, float designedScreenWidth, float distanceToUI)
+	{
+		if (camera != null && !camera.orthographic)
+		{
+			float num = Mathf.Atan(designedScreenWidth / 2f / distanceToUI);
+			float num2 = (float)camera.pixelWidth / (float)camera.pixelHeight;
+			float fieldOfView = Mathf.Atan(Mathf.Tan(num / 2f) / num2) * 2f * 57.29578f;
+			camera.fieldOfView = fieldOfView;
+		}
+	}
+
+	[Conditional("ENABLE_ERROR_LOGS")]
+	public static void LogError(string msg, UnityEngine.Object context = null)
+	{
+		SDebug.LogError(msg, context);
+	}
+
+	[Conditional("ENABLE_ERROR_LOGS")]
+	public static void LogWarning(string msg, UnityEngine.Object context = null)
+	{
+	}
+
+	[Conditional("ENABLE_SCREENCONTROLLER_LOGS")]
+	public static void Log(string msg, UnityEngine.Object context = null)
+	{
 	}
 }

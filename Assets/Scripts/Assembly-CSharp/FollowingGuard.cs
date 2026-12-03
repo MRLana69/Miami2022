@@ -1,7 +1,14 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
+using Info;
+using Missions;
+using SYBO.Subway;
+using SYBO.Subway.Characters;
+using SYBO.Subway.Placeholders.Lifecycles;
 using UnityEngine;
 
+[RequireComponent(typeof(PlaceholderLifecycle))]
 public class FollowingGuard : MonoBehaviour
 {
 	[Serializable]
@@ -14,43 +21,112 @@ public class FollowingGuard : MonoBehaviour
 		public AnimationClip dog;
 
 		public float catchAvatarAnimationPlayOffset;
+
+		public float waitTimeBeforeScreen;
 	}
 
-	public float distanceToCharacterMin = 10f;
+	[Serializable]
+	public class DefaultAnimations
+	{
+		public AnimationClip[] introGuard;
 
-	public float distanceToCharacterMax = 50f;
+		public AnimationClip[] introDog;
 
-	public float catchUpDuration = 0.7f;
+		public AnimationClip[] runGuard;
 
-	public float resetCatchUpDuration = 1.5f;
+		public AnimationClip[] runDog;
 
-	public float lastGroundedSmoothTime = 0.3f;
+		public AnimationClip[] jumpGuard;
 
-	public float xSmoothTime = 0.1f;
+		public AnimationClip[] jumpDog;
 
-	public float gravity = 200f;
+		public AnimationClip[] hangtimeGuard;
+
+		public AnimationClip[] hangtimeDog;
+
+		public AnimationClip[] landingGuard;
+
+		public AnimationClip[] landingDog;
+
+		public AnimationClip[] dodgeLeftGuard;
+
+		public AnimationClip[] dodgeLeftDog;
+
+		public AnimationClip[] dodgeRigthGuard;
+
+		public AnimationClip[] dodgeRightDog;
+
+		public AnimationClip[] rollGuard;
+
+		public AnimationClip[] rollDog;
+
+		public AnimationClip[] catchupGuard;
+
+		public AnimationClip[] deathByTrainGuard;
+
+		public AnimationClip[] deathByTrainDog;
+	}
+
+	public delegate void OnCatchPlayerDelegate(string currentChartacterCatch, float catchUpTime, float waitTimeBeforeScreen);
+
+	[SerializeField]
+	private DefaultAnimations defaultAnimations;
+
+	[SerializeField]
+	private CatchAnimationSet[] caughtLeft;
+
+	[SerializeField]
+	private CatchAnimationSet[] caughtRight;
+
+	[SerializeField]
+	private float distanceToCharacterMin = 10f;
+
+	[SerializeField]
+	private float distanceToCharacterMax = 50f;
+
+	[SerializeField]
+	private float catchUpDuration = 0.7f;
+
+	[SerializeField]
+	private float resetCatchUpDuration = 1.5f;
+
+	[SerializeField]
+	private float lastGroundedSmoothTime = 0.3f;
+
+	[SerializeField]
+	private float xSmoothTime = 0.1f;
+
+	[SerializeField]
+	private float gravity = 200f;
+
+	[SerializeField]
+	private Transform[] enemies;
+
+	[SerializeField]
+	private int debugCatchAnimationToPlay = -1;
+
+	[SerializeField]
+	private float guardProximityLoopVolume = 0.9f;
+
+	[HideInInspector]
+	[SerializeField]
+	private PlaceholderLifecycle _placeholderLifecycle;
+
+	private EnemiesRig _enemiesData;
+
+	private Animation guardAnimation;
+
+	private Animation dogAnimation;
 
 	public bool isShowing;
 
-	public Animation guardAnimation;
+	public OnCatchPlayerDelegate OnCatchPlayer;
 
-	public Animation dogRightAnimation;
+	private string currentAvatarStumbleDeath;
 
-	public CatchAnimationSet[] caughtLeft;
+	private string previusAvatarCaughtAnimLeft;
 
-	public CatchAnimationSet[] caughtRight;
-
-	private string previusAvatarCaughtLeft;
-
-	private string previusAvatarCaughtRight;
-
-	public int debugCatchAnimationToPlay = -1;
-
-	private Renderer[] enemyRenderers;
-
-	public Transform[] enemies;
-
-	private Vector3[] enemiesStartPos;
+	private string previusAvatarCaughtAnimRight;
 
 	private float y;
 
@@ -62,21 +138,27 @@ public class FollowingGuard : MonoBehaviour
 
 	private float lastGroundedVelocity;
 
-	private SmoothDampFloat x;
-
-	private Game game;
-
-	private Character character;
-
-	private Transform characterTransform;
+	private string previusAvatarStumbleDeath;
 
 	private float verticalSpeed;
 
-	public float guardProximityLoopVolume = 0.9f;
+	private bool caught;
+
+	private SmoothDampFloat x;
+
+	private Renderer[] enemyRenderers;
+
+	private Vector3[] enemiesStartPos;
+
+	private Game game;
+
+	private CharacterController characterController;
+
+	private Character character;
+
+	private CharacterRendering characterRendering;
 
 	private static FollowingGuard instance;
-
-	private bool isPaused = true;
 
 	public static FollowingGuard Instance
 	{
@@ -86,11 +168,14 @@ public class FollowingGuard : MonoBehaviour
 		}
 	}
 
-	private void Awake()
+	public void Initialize()
 	{
+		ReplaceSharedPrefab();
 		game = Game.Instance;
+		game.OnCharacterModelRecreated += Game_OnCharacterModelRecreated;
+		characterController = Game.Charactercontroller;
 		character = Character.Instance;
-		characterTransform = character.transform;
+		characterRendering = CharacterRendering.Instance;
 		enemyRenderers = base.gameObject.GetComponentsInChildren<Renderer>();
 		enemiesStartPos = new Vector3[enemies.Length];
 		for (int i = 0; i < enemies.Length; i++)
@@ -98,22 +183,122 @@ public class FollowingGuard : MonoBehaviour
 			enemiesStartPos[i] = enemies[i].position;
 		}
 		x = new SmoothDampFloat(0f, xSmoothTime);
-		base.GetComponent<AudioSource>().volume = guardProximityLoopVolume;
-		Game obj = game;
-		obj.OnPauseChange = (Game.OnPauseChangeDelegate)Delegate.Combine(obj.OnPauseChange, new Game.OnPauseChangeDelegate(HandleOnPauseChange));
+		GetComponent<AudioSource>().volume = guardProximityLoopVolume;
+		game.OnPauseChange += HandleOnPauseChange;
+		Settings.onSfxSettingChanged += OnSfxSettingChanged;
+		OnSfxSettingChanged();
 		CatchAnimationSet[] array = caughtLeft;
 		foreach (CatchAnimationSet catchAnimationSet in array)
 		{
-			SetupAvatarAnimationsStates(character.characterAnimation, catchAnimationSet.avatar);
+			SetupAvatarAnimationsStates(characterRendering.CharacterAnimation, catchAnimationSet.avatar);
 			SetupDogGuardAnimationsStates(guardAnimation, catchAnimationSet.guard);
-			SetupDogGuardAnimationsStates(dogRightAnimation, catchAnimationSet.dog);
+			SetupDogGuardAnimationsStates(dogAnimation, catchAnimationSet.dog);
 		}
 		CatchAnimationSet[] array2 = caughtRight;
 		foreach (CatchAnimationSet catchAnimationSet2 in array2)
 		{
-			SetupAvatarAnimationsStates(character.characterAnimation, catchAnimationSet2.avatar);
+			SetupAvatarAnimationsStates(characterRendering.CharacterAnimation, catchAnimationSet2.avatar);
 			SetupDogGuardAnimationsStates(guardAnimation, catchAnimationSet2.guard);
-			SetupDogGuardAnimationsStates(dogRightAnimation, catchAnimationSet2.dog);
+			SetupDogGuardAnimationsStates(dogAnimation, catchAnimationSet2.dog);
+		}
+		List<AnimationClip> list = new List<AnimationClip>();
+		foreach (AnimationState item in guardAnimation)
+		{
+			list.Add(item.clip);
+		}
+		InitializeClips(guardAnimation, list, defaultAnimations.jumpGuard);
+		InitializeClips(guardAnimation, list, defaultAnimations.hangtimeGuard);
+		InitializeClips(guardAnimation, list, defaultAnimations.landingGuard);
+		InitializeClips(guardAnimation, list, defaultAnimations.runGuard);
+		InitializeClips(guardAnimation, list, defaultAnimations.introGuard);
+		InitializeClips(guardAnimation, list, defaultAnimations.dodgeRigthGuard);
+		InitializeClips(guardAnimation, list, defaultAnimations.dodgeLeftGuard);
+		InitializeClips(guardAnimation, list, defaultAnimations.rollGuard);
+		InitializeClips(guardAnimation, list, defaultAnimations.catchupGuard);
+		InitializeClips(guardAnimation, list, defaultAnimations.deathByTrainGuard);
+		List<AnimationClip> list2 = new List<AnimationClip>();
+		foreach (AnimationState item2 in dogAnimation)
+		{
+			list2.Add(item2.clip);
+		}
+		InitializeClips(dogAnimation, list2, defaultAnimations.runDog);
+		InitializeClips(dogAnimation, list2, defaultAnimations.jumpDog);
+		InitializeClips(dogAnimation, list2, defaultAnimations.hangtimeDog);
+		InitializeClips(dogAnimation, list2, defaultAnimations.landingDog);
+		InitializeClips(dogAnimation, list2, defaultAnimations.introDog);
+		InitializeClips(dogAnimation, list2, defaultAnimations.dodgeRightDog);
+		InitializeClips(dogAnimation, list2, defaultAnimations.dodgeLeftDog);
+		InitializeClips(dogAnimation, list2, defaultAnimations.rollDog);
+		InitializeClips(dogAnimation, list2, defaultAnimations.deathByTrainDog);
+	}
+
+	private void ReplaceSharedPrefab()
+	{
+		_placeholderLifecycle.Spawn();
+		_enemiesData = base.gameObject.GetComponentInChildren<EnemiesRig>();
+		dogAnimation = _enemiesData.DogAnimation;
+		guardAnimation = _enemiesData.GuardAnimation;
+		enemies = new Transform[2];
+		enemies[0] = dogAnimation.transform;
+		enemies[1] = guardAnimation.transform;
+	}
+
+	private Transform GetChildTransformByName(string name, Transform current)
+	{
+		if (current.name.Equals(name))
+		{
+			return current;
+		}
+		for (int i = 0; i < current.childCount; i++)
+		{
+			Transform childTransformByName = GetChildTransformByName(name, current.GetChild(i));
+			if (childTransformByName != null)
+			{
+				return childTransformByName;
+			}
+		}
+		return null;
+	}
+
+	private void Game_OnCharacterModelRecreated()
+	{
+		CatchAnimationSet[] array = caughtLeft;
+		foreach (CatchAnimationSet catchAnimationSet in array)
+		{
+			SetupAvatarAnimationsStates(characterRendering.CharacterAnimation, catchAnimationSet.avatar);
+		}
+		CatchAnimationSet[] array2 = caughtRight;
+		foreach (CatchAnimationSet catchAnimationSet2 in array2)
+		{
+			SetupAvatarAnimationsStates(characterRendering.CharacterAnimation, catchAnimationSet2.avatar);
+		}
+	}
+
+	private void OnSfxSettingChanged()
+	{
+		if (Settings.optionSfx)
+		{
+			GetComponent<AudioSource>().volume = guardProximityLoopVolume;
+		}
+		else
+		{
+			GetComponent<AudioSource>().volume = 0f;
+		}
+	}
+
+	private void InitializeClips(Animation animationComponent, List<AnimationClip> addedClips, AnimationClip[] clips)
+	{
+		foreach (AnimationClip animationClip in clips)
+		{
+			if (animationClip == null)
+			{
+				SDebug.LogError("Missing animation clip for enemies! ");
+			}
+			else if (!addedClips.Contains(animationClip))
+			{
+				addedClips.Add(animationClip);
+				animationComponent.AddClip(animationClip, animationClip.name);
+			}
 		}
 	}
 
@@ -139,21 +324,19 @@ public class FollowingGuard : MonoBehaviour
 
 	private void HandleOnPauseChange(bool pause)
 	{
-		if (pause)
+		if (pause && GetComponent<AudioSource>().isPlaying)
 		{
-			if (base.GetComponent<AudioSource>().isPlaying)
-			{
-				base.GetComponent<AudioSource>().Pause();
-			}
-			isPaused = true;
+			GetComponent<AudioSource>().Pause();
 		}
-		else
+	}
+
+	public void ResetModelRootPosition()
+	{
+		float z = 8f;
+		for (int i = 0; i < enemies.Length; i++)
 		{
-			if (isPaused)
-			{
-				base.GetComponent<AudioSource>().Play();
-			}
-			isPaused = false;
+			enemies[i].localPosition = enemiesStartPos[i] + new Vector3(0f, 0f, z);
+			enemies[i].rotation = Quaternion.Euler(0f, 0f, 0f);
 		}
 	}
 
@@ -166,21 +349,25 @@ public class FollowingGuard : MonoBehaviour
 
 	public void OnEnable()
 	{
-		lastGroundedSmooth = character.lastGroundedY;
+		lastGroundedSmooth = character.LastGroundedY;
 		lastGroundedVelocity = 0f;
-		y = character.lastGroundedY;
-		x.Value = character.transform.position.x;
+		y = character.LastGroundedY;
+		x.Value = character.TransformPosition.x;
 		distanceToCharacter = distanceToCharacterMin;
 		closeToCharacter = true;
 		verticalSpeed = 0f;
 		character.OnJump += OnJump;
-		character.OnRoll += OnRoll;
+		character.OnRollGuard += OnRoll;
+		character.OnRoll += OnRollNoAnimation;
+		character.OnChangeTrack += OnChangeTrack;
 	}
 
 	public void OnDisable()
 	{
 		character.OnJump -= OnJump;
-		character.OnRoll -= OnRoll;
+		character.OnRollGuard -= OnRoll;
+		character.OnRoll -= OnRollNoAnimation;
+		character.OnChangeTrack += OnChangeTrack;
 	}
 
 	public void CatchUp()
@@ -195,18 +382,18 @@ public class FollowingGuard : MonoBehaviour
 			float distanceFrom = distanceToCharacter;
 			ShowEnemies(true);
 			StopAllCoroutines();
-			guardAnimation.Play("Guard_grap after");
+			guardAnimation.Play(ReturnRandomAnimations(defaultAnimations.catchupGuard, null)[0]);
 			guardAnimation.PlayQueued("Guard_Run");
-			base.GetComponent<AudioSource>().timeSamples = UnityEngine.Random.Range(0, base.GetComponent<AudioSource>().timeSamples);
-			base.GetComponent<AudioSource>().Play();
-			base.GetComponent<AudioSource>().pitch = UnityEngine.Random.Range(0.9f, 1.05f);
-			StartCoroutine(pTween.To(duration, delegate(float t)
+			GetComponent<AudioSource>().timeSamples = UnityEngine.Random.Range(0, GetComponent<AudioSource>().timeSamples);
+			GetComponent<AudioSource>().Play();
+			GetComponent<AudioSource>().pitch = UnityEngine.Random.Range(0.9f, 1.05f);
+			StartCoroutine(pTween.To(duration, (float t) =>
 			{
 				distanceToCharacter = Mathf.SmoothStep(distanceFrom, distanceToCharacterMin, t);
 			}));
-			StartCoroutine(pTween.To(duration, delegate(float t)
+			StartCoroutine(pTween.To(duration, (float t) =>
 			{
-				base.GetComponent<AudioSource>().volume = Mathf.SmoothStep(0f, guardProximityLoopVolume, t);
+				GetComponent<AudioSource>().volume = ((!Settings.optionSfx) ? 0f : Mathf.SmoothStep(0f, guardProximityLoopVolume, t));
 			}));
 			closeToCharacter = true;
 		}
@@ -219,7 +406,10 @@ public class FollowingGuard : MonoBehaviour
 
 	public void ResetCatchUp(float duration)
 	{
-		StartCoroutine(ResetCatchUpCoroutine(duration));
+		if (base.gameObject.activeInHierarchy)
+		{
+			StartCoroutine(ResetCatchUpCoroutine(duration));
+		}
 	}
 
 	public IEnumerator ResetCatchUpCoroutine(float duration)
@@ -228,15 +418,15 @@ public class FollowingGuard : MonoBehaviour
 		{
 			float distanceFrom = distanceToCharacter;
 			closeToCharacter = false;
-			StartCoroutine(pTween.To(duration, delegate(float t)
+			StartCoroutine(pTween.To(duration, (float t) =>
 			{
 				distanceToCharacter = Mathf.SmoothStep(distanceFrom, distanceToCharacterMax, t);
 			}));
-			yield return StartCoroutine(pTween.To(duration * 2f, delegate(float t)
+			yield return StartCoroutine(pTween.To(duration * 2f, (float t) =>
 			{
-				base.GetComponent<AudioSource>().volume = Mathf.SmoothStep(guardProximityLoopVolume, 0f, t);
+				GetComponent<AudioSource>().volume = ((!Settings.optionSfx) ? 0f : Mathf.SmoothStep(guardProximityLoopVolume, 0f, t));
 			}));
-			base.GetComponent<AudioSource>().Stop();
+			GetComponent<AudioSource>().Stop();
 			if (!game.isDead)
 			{
 				ShowEnemies(false);
@@ -246,7 +436,7 @@ public class FollowingGuard : MonoBehaviour
 
 	public void MuteProximityLoop()
 	{
-		base.GetComponent<AudioSource>().Stop();
+		GetComponent<AudioSource>().Stop();
 	}
 
 	public void PlayIntro()
@@ -257,177 +447,74 @@ public class FollowingGuard : MonoBehaviour
 			enemies[i].position = enemiesStartPos[i];
 			enemies[i].rotation = Quaternion.Euler(0f, 0f, 0f);
 		}
-
-		// The animation assets exist in the project but may not be assigned to the
-		// Animation component on the guard/dog GameObjects. Play the first
-		// available candidate name and fall back gracefully if a clip isn't found.
-		string[] introCandidates = new string[2] { "playIntro_0", "playIntro" };
-
-		bool guardPlayed = false;
-		if (guardAnimation != null)
-		{
-			foreach (string name in introCandidates)
-			{
-				if (guardAnimation.GetClip(name) != null)
-				{
-					guardAnimation.Play(name);
-					guardPlayed = true;
-					break;
-				}
-			}
-			if (!guardPlayed)
-			{
-				Debug.LogWarning("FollowingGuard: neither 'playIntro_0' nor 'playIntro' were found on guardAnimation. Available clips: " + GetClipList(guardAnimation));
-			}
-		}
-
-		bool dogPlayed = false;
-		if (dogRightAnimation != null)
-		{
-			foreach (string name in introCandidates)
-			{
-				if (dogRightAnimation.GetClip(name) != null)
-				{
-					dogRightAnimation.Play(name);
-					dogPlayed = true;
-					break;
-				}
-			}
-			if (!dogPlayed)
-			{
-				Debug.LogWarning("FollowingGuard: neither 'playIntro_0' nor 'playIntro' were found on dogRightAnimation. Available clips: " + GetClipList(dogRightAnimation));
-			}
-		}
-
-		if (guardAnimation != null && guardAnimation.GetClip("Guard_Run") != null)
-		{
-			guardAnimation.CrossFadeQueued("Guard_Run", 0.2f);
-		}
-		if (dogRightAnimation != null && dogRightAnimation.GetClip("Dog_Fast Run") != null)
-		{
-			dogRightAnimation.CrossFadeQueued("Dog_Fast Run", 0.2f);
-		}
+		string[] array = ReturnRandomAnimations(defaultAnimations.introGuard, defaultAnimations.introDog);
+		guardAnimation[array[0]].time = 0f;
+		guardAnimation.Play(array[0]);
+		dogAnimation[array[1]].time = 0f;
+		dogAnimation.Play(array[1]);
+		string[] array2 = ReturnRandomAnimations(defaultAnimations.runGuard, defaultAnimations.runDog);
+		guardAnimation.CrossFadeQueued(array2[0], 0.2f);
+		dogAnimation.CrossFadeQueued(array2[1], 0.2f);
 	}
 
-	// Helper to list clips on an Animation component for easier debug messages.
-	private string GetClipList(Animation anim)
+	private string[] ReturnRandomAnimations(AnimationClip[] guardAnimations, AnimationClip[] dogAnimations)
 	{
-		if (anim == null)
+		string[] array = new string[2];
+		if (guardAnimations != null)
 		{
-			return "<null>";
-		}
-		System.Text.StringBuilder sb = new System.Text.StringBuilder();
-		foreach (AnimationState s in anim)
-		{
-			sb.Append(s.name).Append(",");
-		}
-		return sb.ToString().TrimEnd(',');
-	}
-
-	public void CatchPlayer(float pos)
-	{
-		base.GetComponent<AudioSource>().Stop();
-		StopAllCoroutines();
-		character.characterAnimation.Stop(previusAvatarCaughtLeft);
-		character.characterAnimation.Stop(previusAvatarCaughtRight);
-		int num = ((debugCatchAnimationToPlay <= -1 || debugCatchAnimationToPlay >= caughtLeft.Length) ? UnityEngine.Random.Range(0, caughtLeft.Length) : debugCatchAnimationToPlay);
-		int num2 = ((debugCatchAnimationToPlay <= -1 || debugCatchAnimationToPlay >= caughtRight.Length) ? UnityEngine.Random.Range(0, caughtRight.Length) : debugCatchAnimationToPlay);
-		float num3;
-		if (pos < 20f)
-		{
-			guardAnimation.CrossFade(caughtLeft[num].guard.name, 0.2f);
-			dogRightAnimation.CrossFade(caughtLeft[num].dog.name, 0.2f);
-			character.animations.stumbleDeath = caughtLeft[num].avatar.name;
-			num3 = caughtLeft[num].catchAvatarAnimationPlayOffset / 25f;
-			previusAvatarCaughtLeft = character.animations.stumbleDeath;
+			int num = UnityEngine.Random.Range(0, guardAnimations.Length);
+			array[0] = guardAnimations[num].name;
 		}
 		else
 		{
-			guardAnimation.CrossFade(caughtRight[num2].guard.name, 0.2f);
-			dogRightAnimation.CrossFade(caughtRight[num2].dog.name, 0.2f);
-			character.animations.stumbleDeath = caughtRight[num2].avatar.name;
-			num3 = caughtLeft[num2].catchAvatarAnimationPlayOffset / 25f;
-			previusAvatarCaughtRight = character.animations.stumbleDeath;
+			array[0] = string.Empty;
 		}
-		character.characterAnimation[character.animations.stumbleDeath].weight = 0f;
-		character.characterAnimation[character.animations.stumbleDeath].enabled = true;
-		StartCoroutine(pTween.To(num3, delegate(float t)
+		if (dogAnimations != null)
 		{
-			for (int i = 0; i < enemies.Length; i++)
+			int num2 = UnityEngine.Random.Range(0, dogAnimations.Length);
+			array[1] = dogAnimations[num2].name;
+		}
+		else
+		{
+			array[1] = string.Empty;
+		}
+		return array;
+	}
+
+	private void OnChangeTrack(Character.OnChangeTrackDirection direction)
+	{
+		if (!caught)
+		{
+			if (characterController.isGrounded)
 			{
-				enemies[i].position = Vector3.Lerp(enemies[i].position, character.transform.position, t);
+				string[] array = ((direction != Character.OnChangeTrackDirection.Left) ? ReturnRandomAnimations(defaultAnimations.dodgeRigthGuard, defaultAnimations.dodgeRightDog) : ReturnRandomAnimations(defaultAnimations.dodgeLeftGuard, defaultAnimations.dodgeLeftDog));
+				guardAnimation[array[0]].speed = game.CurrentSpeedNormalized;
+				dogAnimation[array[1]].speed = game.CurrentSpeedNormalized;
+				guardAnimation.CrossFade(array[0], 0.1f);
+				dogAnimation.CrossFade(array[1], 0.1f);
 			}
-		}));
-		StartCoroutine(CatchPlayerAnimStarter(num3));
-	}
-
-	private IEnumerator CatchPlayerAnimStarter(float delay)
-	{
-		yield return new WaitForSeconds(delay);
-		StartCoroutine(pTween.To(0.2f, delegate(float t)
-		{
-			character.characterAnimation[character.animations.stumbleDeath].weight = Mathf.Lerp(0f, 1f, t);
-		}));
-	}
-
-	public void HitByTrainSequence()
-	{
-		base.GetComponent<AudioSource>().Stop();
-		StartCoroutine(HitByTrainSequenceCoroutine());
-	}
-
-	public IEnumerator HitByTrainSequenceCoroutine()
-	{
-		GameStats.Instance.guardHitScreen++;
-		float catchUpTime = 0.2f;
-		yield return StartCoroutine(pTween.To(catchUpTime, delegate(float t)
-		{
-			for (int i = 0; i < enemies.Length; i++)
+			if (!character.IsJumping)
 			{
-				enemies[i].position = Vector3.Lerp(enemies[i].position, character.transform.position, t);
+				string[] array2 = ReturnRandomAnimations(defaultAnimations.runGuard, defaultAnimations.runDog);
+				guardAnimation.CrossFadeQueued(array2[0], 0.1f);
+				dogAnimation.CrossFadeQueued(array2[1], 0.1f);
 			}
-		}));
-		dogRightAnimation.Play("Dog_death_movingTrain");
-		yield return new WaitForSeconds(0.4f);
-		Vector3 charPos = characterTransform.position;
-		StartCoroutine(pTween.To(1f, delegate(float t)
-		{
-			characterTransform.position = Vector3.Lerp(charPos, new Vector3(charPos.x, -5f, charPos.z), t);
-		}));
-		yield return new WaitForSeconds(0.2f);
-		guardAnimation.Play("Guard_death_movingTrain");
-	}
-
-	public void ShowEnemies(bool vis)
-	{
-		isShowing = vis;
-		Renderer[] array = enemyRenderers;
-		foreach (Renderer renderer in array)
-		{
-			renderer.gameObject.active = vis;
 		}
-	}
-
-	public void LateUpdate()
-	{
-		x.Target = character.transform.position.x;
-		x.Update();
-		lastGroundedSmooth = Mathf.SmoothDamp(lastGroundedSmooth, character.lastGroundedY, ref lastGroundedVelocity, lastGroundedSmoothTime);
-		if (y > lastGroundedSmooth)
-		{
-			verticalSpeed -= gravity * Time.deltaTime;
-		}
-		y += verticalSpeed * Time.deltaTime;
-		y = Mathf.Max(y, lastGroundedSmooth);
-		Vector3 position = characterTransform.position - Vector3.forward * distanceToCharacter;
-		position.y = y;
-		position.x = x.Value;
-		base.transform.position = position;
 	}
 
 	private void OnRoll()
 	{
-		StartCoroutine(RollCoroutine(distanceToCharacter / game.currentSpeed));
+		string[] array = ReturnRandomAnimations(defaultAnimations.rollGuard, defaultAnimations.rollDog);
+		guardAnimation.CrossFade(array[0], 0.1f);
+		dogAnimation.CrossFade(array[1], 0.1f);
+		string[] array2 = ReturnRandomAnimations(defaultAnimations.runGuard, defaultAnimations.runDog);
+		guardAnimation.CrossFadeQueued(array2[0], 0.2f);
+		dogAnimation.CrossFadeQueued(array2[1], 0.2f);
+	}
+
+	private void OnRollNoAnimation()
+	{
+		StartCoroutine(RollCoroutine(distanceToCharacter / game.CurrentSpeed));
 	}
 
 	private IEnumerator RollCoroutine(float delay)
@@ -436,16 +523,16 @@ public class FollowingGuard : MonoBehaviour
 		verticalSpeed = 0f - character.CalculateJumpVerticalSpeed();
 	}
 
-	private void OnJump()
+	private void OnJump(float jumpHeight, bool willPlaySound)
 	{
-		Jump(distanceToCharacter / game.currentSpeed);
+		Jump(distanceToCharacter / game.CurrentSpeed);
 	}
 
 	public void Jump(float delay)
 	{
 		if (distanceToCharacter <= distanceToCharacterMin)
 		{
-			Missions.Instance.PlayerDidThis(Missions.MissionTarget.GuardJump);
+			MissionsManager.Instance.PlayerDidThis(MissionTarget.GuardJump);
 		}
 		StartCoroutine(JumpCoroutine(delay));
 	}
@@ -453,10 +540,148 @@ public class FollowingGuard : MonoBehaviour
 	private IEnumerator JumpCoroutine(float delay)
 	{
 		yield return new WaitForSeconds(delay);
-		guardAnimation.Play("Guard_jump");
-		guardAnimation.CrossFadeQueued("Guard_Run", 0.2f);
-		dogRightAnimation.Play("Dog_jump");
-		dogRightAnimation.CrossFadeQueued("Dog_Fast Run", 0.2f);
+		JumpAnimation();
 		verticalSpeed = character.CalculateJumpVerticalSpeed() * 0.7f;
+	}
+
+	private void JumpAnimation()
+	{
+		string[] array = ReturnRandomAnimations(defaultAnimations.jumpGuard, defaultAnimations.jumpDog);
+		guardAnimation.Play(array[0]);
+		dogAnimation.Play(array[1]);
+		string[] array2 = ReturnRandomAnimations(defaultAnimations.runGuard, defaultAnimations.runDog);
+		guardAnimation.CrossFadeQueued(array2[0], 0.3f);
+		dogAnimation.CrossFadeQueued(array2[1], 0.3f);
+	}
+
+	private void HandleOnHangtime()
+	{
+	}
+
+	private IEnumerator HangtimeCoroutine(float delay)
+	{
+		yield return new WaitForSeconds(delay);
+		string[] hangtimeAnimation = ReturnRandomAnimations(defaultAnimations.hangtimeGuard, defaultAnimations.hangtimeDog);
+		guardAnimation.CrossFade(hangtimeAnimation[0], 0.1f);
+		dogAnimation.CrossFade(hangtimeAnimation[1], 0.1f);
+	}
+
+	private void HandleOnLanding(Transform characterTransform)
+	{
+		StartCoroutine(LandingCoroutine(distanceToCharacter / game.CurrentSpeed));
+	}
+
+	private IEnumerator LandingCoroutine(float delay)
+	{
+		yield return new WaitForSeconds(delay);
+		string[] landingAnimation = ReturnRandomAnimations(defaultAnimations.landingGuard, defaultAnimations.landingDog);
+		guardAnimation.CrossFade(landingAnimation[0], 0.1f);
+		dogAnimation.CrossFade(landingAnimation[1], 0.1f);
+		string[] runAnimation = ReturnRandomAnimations(defaultAnimations.runGuard, defaultAnimations.runDog);
+		guardAnimation.CrossFadeQueued(runAnimation[0], 0.1f);
+		dogAnimation.CrossFadeQueued(runAnimation[1], 0.1f);
+	}
+
+	public void CatchPlayer(float pos)
+	{
+		if (game.IsInPogostickMode)
+		{
+			return;
+		}
+		GetComponent<AudioSource>().Stop();
+		StopAllCoroutines();
+		caught = true;
+		int num = ((debugCatchAnimationToPlay <= -1 || debugCatchAnimationToPlay >= caughtLeft.Length) ? UnityEngine.Random.Range(0, caughtLeft.Length) : debugCatchAnimationToPlay);
+		int num2 = ((debugCatchAnimationToPlay <= -1 || debugCatchAnimationToPlay >= caughtRight.Length) ? UnityEngine.Random.Range(0, caughtRight.Length) : debugCatchAnimationToPlay);
+		float num3;
+		if (pos < 20f)
+		{
+			guardAnimation.CrossFade(caughtLeft[num].guard.name, 0.2f);
+			dogAnimation.CrossFade(caughtLeft[num].dog.name, 0.2f);
+			num3 = caughtLeft[num].catchAvatarAnimationPlayOffset / 25f;
+			if (OnCatchPlayer != null)
+			{
+				OnCatchPlayer(caughtLeft[num].avatar.name, num3, caughtLeft[num].waitTimeBeforeScreen);
+			}
+		}
+		else
+		{
+			guardAnimation.CrossFade(caughtRight[num2].guard.name, 0.2f);
+			dogAnimation.CrossFade(caughtRight[num2].dog.name, 0.2f);
+			num3 = caughtRight[num2].catchAvatarAnimationPlayOffset / 25f;
+			if (OnCatchPlayer != null)
+			{
+				OnCatchPlayer(caughtRight[num2].avatar.name, num3, caughtRight[num2].waitTimeBeforeScreen);
+			}
+		}
+		StartCoroutine(pTween.To(num3, (float t) =>
+		{
+			for (int i = 0; i < enemies.Length; i++)
+			{
+				enemies[i].position = Vector3.Lerp(enemies[i].position, character.TransformPosition, t);
+			}
+		}));
+	}
+
+	public void HitByTrainSequence()
+	{
+		GetComponent<AudioSource>().Stop();
+		StartCoroutine(HitByTrainSequenceCoroutine());
+	}
+
+	public IEnumerator HitByTrainSequenceCoroutine()
+	{
+		float catchUpTime = 0.2f;
+		yield return StartCoroutine(pTween.To(catchUpTime, (float t) =>
+		{
+			for (int i = 0; i < enemies.Length; i++)
+			{
+				enemies[i].position = Vector3.Lerp(enemies[i].position, character.TransformPosition, t);
+			}
+		}));
+		string[] deathByTrainAnimations = ReturnRandomAnimations(defaultAnimations.deathByTrainGuard, defaultAnimations.deathByTrainDog);
+		dogAnimation.Play(deathByTrainAnimations[1]);
+		yield return new WaitForSeconds(0.4f);
+		Vector3 charPos = character.GamePosition;
+		StartCoroutine(pTween.To(1f, (float t) =>
+		{
+			character.SetGamePosition(Vector3.Lerp(charPos, new Vector3(charPos.x, -5f, charPos.z), t));
+		}));
+		yield return new WaitForSeconds(0.2f);
+		guardAnimation.Play(deathByTrainAnimations[0]);
+	}
+
+	public void ShowEnemies(bool vis)
+	{
+		isShowing = vis;
+		caught = false;
+		Renderer[] array = enemyRenderers;
+		foreach (Renderer renderer in array)
+		{
+			renderer.gameObject.SetActive(vis);
+		}
+	}
+
+	public void LateUpdate()
+	{
+		x.Target = character.TransformPosition.x;
+		x.Update();
+		lastGroundedSmooth = Mathf.SmoothDamp(lastGroundedSmooth, character.LastGroundedY, ref lastGroundedVelocity, lastGroundedSmoothTime);
+		if (y > lastGroundedSmooth)
+		{
+			verticalSpeed -= gravity * Time.deltaTime;
+		}
+		y += verticalSpeed * Time.deltaTime;
+		lastGroundedSmooth = ((!float.IsNaN(lastGroundedSmooth)) ? lastGroundedSmooth : 0f);
+		y = Mathf.Max(y, lastGroundedSmooth);
+		Vector3 position = character.TransformPosition - Vector3.forward * distanceToCharacter;
+		position.y = y;
+		position.x = x.Value;
+		base.transform.position = position;
+	}
+
+	public void OnValidate()
+	{
+		_placeholderLifecycle = GetComponent<PlaceholderLifecycle>();
 	}
 }

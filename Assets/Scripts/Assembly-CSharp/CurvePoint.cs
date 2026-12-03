@@ -12,47 +12,46 @@ public class CurvePoint : MonoBehaviour
 
 	public float weight = 50f;
 
-	public static Curve CreateCurve(Transform curvePointsParent, Vector3 offset)
+	public Vector3 TangentInPoint
 	{
-		Curve curve = new Curve();
-		CurvePoint[] componentsInChildren = curvePointsParent.GetComponentsInChildren<CurvePoint>();
-		for (int i = 0; i < componentsInChildren.Length; i++)
+		get
 		{
-			CurvePoint curvePoint = componentsInChildren[i];
-			curve.AddKey(curvePoint.t, curvePoint.transform.localPosition + offset, (curvePoint.transform.TransformPoint(-curvePoint.customIn.transform.localPosition) - curvePoint.transform.position) * curvePoint.weight, (curvePoint.transform.TransformPoint(curvePoint.customOut.transform.localPosition) - curvePoint.transform.position) * curvePoint.weight);
-			if (curvePoint.smoothTangents)
-			{
-				curve.SmoothTangents(i, curvePoint.weight);
-			}
+			return (!(customIn != null)) ? Vector3.back : customIn.transform.localPosition;
 		}
-		return curve;
 	}
 
-	public static void DrawCurve(Transform curvePointsParent, Color color)
+	public Vector3 TangentOutPoint
 	{
-		DrawCurve(curvePointsParent, Vector3.zero, color);
+		get
+		{
+			return (!(customOut != null)) ? Vector3.forward : customOut.transform.localPosition;
+		}
 	}
 
-	public static void DrawCurve(Transform curvePointsParent, Vector3 offset, Color color)
+	private string GetName()
 	{
-		CreateCurve(curvePointsParent, offset).DrawGizmos(color);
+		return "CurvePoint (" + t + ")";
 	}
 
 	public void OnDrawGizmosSelected()
 	{
 		Gizmos.color = Color.red;
 		Gizmos.DrawSphere(base.transform.position, 0.5f);
+		if (base.gameObject.name != GetName())
+		{
+			base.gameObject.name = GetName();
+		}
 		if (!smoothTangents)
 		{
-			Vector3 position = customIn.transform.position;
-			Vector3 position2 = customOut.transform.position;
+			Vector3 vector = base.transform.TransformPoint(TangentInPoint);
+			Vector3 vector2 = base.transform.TransformPoint(TangentOutPoint);
 			Gizmos.color = Color.yellow;
-			Gizmos.DrawLine(base.transform.position, position);
-			Gizmos.DrawLine(base.transform.position, position2);
+			Gizmos.DrawLine(base.transform.position, vector);
+			Gizmos.DrawLine(base.transform.position, vector2);
 			Gizmos.color = Color.yellow * 0.8f;
-			Gizmos.DrawSphere(position, 0.3f);
+			Gizmos.DrawSphere(vector, 0.3f);
 			Gizmos.color = Color.yellow;
-			Gizmos.DrawSphere(position2, 0.3f);
+			Gizmos.DrawSphere(vector2, 0.3f);
 		}
 	}
 }

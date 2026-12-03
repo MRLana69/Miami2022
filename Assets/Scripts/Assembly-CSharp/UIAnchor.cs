@@ -1,7 +1,8 @@
+using System;
 using UnityEngine;
 
-[AddComponentMenu("NGUI/UI/Anchor")]
 [ExecuteInEditMode]
+[AddComponentMenu("NGUI/UI/Anchor")]
 public class UIAnchor : MonoBehaviour
 {
 	public enum Side
@@ -17,82 +18,112 @@ public class UIAnchor : MonoBehaviour
 		Center = 8
 	}
 
-	private bool mIsWindows;
-
 	public Camera uiCamera;
 
-	public UIWidget widgetContainer;
-
-	public UIPanel panelContainer;
+	public GameObject container;
 
 	public Side side = Side.Center;
 
-	public bool halfPixelOffset = true;
-
-	public float depthOffset;
+	public bool runOnlyOnce = true;
 
 	public Vector2 relativeOffset = Vector2.zero;
 
+	public Vector2 pixelOffset = Vector2.zero;
+
+	[HideInInspector]
+	[SerializeField]
+	private UIWidget widgetContainer;
+
+	private Transform mTrans;
+
 	private Animation mAnim;
+
+	private Rect mRect = default(Rect);
 
 	private UIRoot mRoot;
 
-	private void Awake()
+	private bool mStarted;
+
+	private void OnEnable()
 	{
-		mAnim = base.GetComponent<Animation>();
+		mTrans = base.transform;
+		mAnim = GetComponent<Animation>();
+		UICamera.onScreenResize = (UICamera.OnScreenResize)Delegate.Combine(UICamera.onScreenResize, new UICamera.OnScreenResize(ScreenSizeChanged));
+	}
+
+	private void OnDisable()
+	{
+		UICamera.onScreenResize = (UICamera.OnScreenResize)Delegate.Remove(UICamera.onScreenResize, new UICamera.OnScreenResize(ScreenSizeChanged));
+	}
+
+	private void ScreenSizeChanged()
+	{
+		if (mStarted && runOnlyOnce)
+		{
+			Update();
+		}
 	}
 
 	private void Start()
 	{
+		if (container == null && widgetContainer != null)
+		{
+			container = widgetContainer.gameObject;
+			widgetContainer = null;
+		}
 		mRoot = NGUITools.FindInParents<UIRoot>(base.gameObject);
-		mIsWindows = Application.platform == RuntimePlatform.WindowsPlayer || Application.platform == RuntimePlatform.WebGLPlayer || Application.platform == RuntimePlatform.WindowsEditor;
 		if (uiCamera == null)
 		{
 			uiCamera = NGUITools.FindCameraForLayer(base.gameObject.layer);
 		}
+		Update();
+		mStarted = true;
 	}
 
 	private void Update()
 	{
-		if (mAnim != null && mAnim.enabled && mAnim.isPlaying)
+		if ((mAnim != null && mAnim.enabled && mAnim.isPlaying) || mTrans == null)
 		{
 			return;
 		}
-		Rect rect = default(Rect);
 		bool flag = false;
-		if (panelContainer != null)
+		UIWidget uIWidget = ((!(container == null)) ? container.GetComponent<UIWidget>() : null);
+		UIPanel uIPanel = ((!(container == null) || !(uIWidget == null)) ? container.GetComponent<UIPanel>() : null);
+		if (uIWidget != null)
 		{
-			if (panelContainer.clipping == UIDrawCall.Clipping.None)
+			Bounds bounds = uIWidget.CalculateBounds(container.transform.parent);
+			mRect.x = bounds.min.x;
+			mRect.y = bounds.min.y;
+			mRect.width = bounds.size.x;
+			mRect.height = bounds.size.y;
+		}
+		else if (uIPanel != null)
+		{
+			if (uIPanel.clipping == UIDrawCall.Clipping.None)
 			{
-				float num = ((!(mRoot != null)) ? 0.5f : ((float)(mRoot.manualHeight / Screen.height) * 0.5f));
-				rect.xMin = (float)(-Screen.width) * num;
-				rect.yMin = (float)(-Screen.height) * num;
-				rect.xMax = 0f - rect.xMin;
-				rect.yMax = 0f - rect.yMin;
+				float num = ((!(mRoot != null)) ? 0.5f : ((float)mRoot.activeHeight / (float)Screen.height * 0.5f));
+				mRect.xMin = (float)(-Screen.width) * num;
+				mRect.yMin = (float)(-Screen.height) * num;
+				mRect.xMax = 0f - mRect.xMin;
+				mRect.yMax = 0f - mRect.yMin;
 			}
 			else
 			{
-				Vector4 clipRange = panelContainer.clipRange;
-				rect.x = clipRange.x - clipRange.z * 0.5f;
-				rect.y = clipRange.y - clipRange.w * 0.5f;
-				rect.width = clipRange.z;
-				rect.height = clipRange.w;
+				Vector4 finalClipRegion = uIPanel.finalClipRegion;
+				mRect.x = finalClipRegion.x - finalClipRegion.z * 0.5f;
+				mRect.y = finalClipRegion.y - finalClipRegion.w * 0.5f;
+				mRect.width = finalClipRegion.z;
+				mRect.height = finalClipRegion.w;
 			}
 		}
-		else if (widgetContainer != null)
+		else if (container != null)
 		{
-			Transform cachedTransform = widgetContainer.cachedTransform;
-			Vector3 localScale = cachedTransform.localScale;
-			Vector3 localPosition = cachedTransform.localPosition;
-			Vector3 vector = widgetContainer.relativeSize;
-			Vector3 vector2 = widgetContainer.pivotOffset;
-			vector2.y -= 1f;
-			vector2.x *= widgetContainer.relativeSize.x * localScale.x;
-			vector2.y *= widgetContainer.relativeSize.y * localScale.y;
-			rect.x = localPosition.x + vector2.x;
-			rect.y = localPosition.y + vector2.y;
-			rect.width = vector.x * localScale.x;
-			rect.height = vector.y * localScale.y;
+			Transform parent = container.transform.parent;
+			Bounds bounds2 = ((!(parent != null)) ? NGUIMath.CalculateRelativeWidgetBounds(container.transform) : NGUIMath.CalculateRelativeWidgetBounds(parent, container.transform));
+			mRect.x = bounds2.min.x;
+			mRect.y = bounds2.min.y;
+			mRect.width = bounds2.size.x;
+			mRect.height = bounds2.size.y;
 		}
 		else
 		{
@@ -101,78 +132,87 @@ public class UIAnchor : MonoBehaviour
 				return;
 			}
 			flag = true;
-			rect = uiCamera.pixelRect;
+			mRect = uiCamera.pixelRect;
 		}
-		float x = (rect.xMin + rect.xMax) * 0.5f;
-		float y = (rect.yMin + rect.yMax) * 0.5f;
-		Vector3 vector3 = new Vector3(x, y, depthOffset);
+		float x = (mRect.xMin + mRect.xMax) * 0.5f;
+		float y = (mRect.yMin + mRect.yMax) * 0.5f;
+		Vector3 vector = new Vector3(x, y, 0f);
 		if (side != Side.Center)
 		{
 			if (side == Side.Right || side == Side.TopRight || side == Side.BottomRight)
 			{
-				vector3.x = rect.xMax;
+				vector.x = mRect.xMax;
 			}
 			else if (side == Side.Top || side == Side.Center || side == Side.Bottom)
 			{
-				vector3.x = x;
+				vector.x = x;
 			}
 			else
 			{
-				vector3.x = rect.xMin;
+				vector.x = mRect.xMin;
 			}
 			if (side == Side.Top || side == Side.TopRight || side == Side.TopLeft)
 			{
-				vector3.y = rect.yMax;
+				vector.y = mRect.yMax;
 			}
 			else if (side == Side.Left || side == Side.Center || side == Side.Right)
 			{
-				vector3.y = y;
+				vector.y = y;
 			}
 			else
 			{
-				vector3.y = rect.yMin;
+				vector.y = mRect.yMin;
 			}
 		}
-		float width = rect.width;
-		float height = rect.height;
-		vector3.x += relativeOffset.x * width;
-		vector3.y += relativeOffset.y * height;
+		float width = mRect.width;
+		float height = mRect.height;
+		vector.x += pixelOffset.x + relativeOffset.x * width;
+		vector.y += pixelOffset.y + relativeOffset.y * height;
 		if (flag)
 		{
 			if (uiCamera.orthographic)
 			{
-				vector3.x = Mathf.RoundToInt(vector3.x);
-				vector3.y = Mathf.RoundToInt(vector3.y);
-				if (halfPixelOffset && mIsWindows)
-				{
-					vector3.x -= 0.5f;
-					vector3.y += 0.5f;
-				}
+				vector.x = Mathf.Round(vector.x);
+				vector.y = Mathf.Round(vector.y);
 			}
-			vector3 = uiCamera.ScreenToWorldPoint(vector3);
-			if (base.transform.position != vector3)
-			{
-				base.transform.position = vector3;
-			}
+			vector.z = uiCamera.WorldToScreenPoint(mTrans.position).z;
+			vector = uiCamera.ScreenToWorldPoint(vector);
 		}
 		else
 		{
-			vector3.x = Mathf.RoundToInt(vector3.x);
-			vector3.y = Mathf.RoundToInt(vector3.y);
-			float z = vector3.z;
-			if (widgetContainer != null)
+			vector.x = Mathf.Round(vector.x);
+			vector.y = Mathf.Round(vector.y);
+			if (uIPanel != null)
 			{
-				vector3 = widgetContainer.transform.parent.TransformPoint(vector3);
+				vector = uIPanel.cachedTransform.TransformPoint(vector);
 			}
-			else if (panelContainer != null)
+			else if (container != null)
 			{
-				vector3 = panelContainer.transform.parent.TransformPoint(vector3);
+				Transform parent2 = container.transform.parent;
+				if (parent2 != null)
+				{
+					vector = parent2.TransformPoint(vector);
+				}
 			}
-			vector3.z = z;
-			if (base.transform.position != vector3)
+			vector.z = mTrans.position.z;
+		}
+		if (flag && uiCamera.orthographic && mTrans.parent != null)
+		{
+			vector = mTrans.parent.InverseTransformPoint(vector);
+			vector.x = Mathf.RoundToInt(vector.x);
+			vector.y = Mathf.RoundToInt(vector.y);
+			if (mTrans.localPosition != vector)
 			{
-				base.transform.position = vector3;
+				mTrans.localPosition = vector;
 			}
+		}
+		else if (mTrans.position != vector)
+		{
+			mTrans.position = vector;
+		}
+		if (runOnlyOnce && Application.isPlaying)
+		{
+			base.enabled = false;
 		}
 	}
 }

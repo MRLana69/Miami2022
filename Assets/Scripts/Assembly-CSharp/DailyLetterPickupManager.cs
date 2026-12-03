@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using SYBO.Common.Utilities;
 using UnityEngine;
+using WordHunt;
 
 public class DailyLetterPickupManager : MonoBehaviour
 {
@@ -11,6 +13,14 @@ public class DailyLetterPickupManager : MonoBehaviour
 
 	private static DailyLetterPickupManager instance;
 
+	public char Letter
+	{
+		get
+		{
+			return letter;
+		}
+	}
+
 	public static DailyLetterPickupManager Instance
 	{
 		get
@@ -19,6 +29,9 @@ public class DailyLetterPickupManager : MonoBehaviour
 			{
 				GameObject gameObject = new GameObject("DailyLetterPickupManager");
 				instance = gameObject.AddComponent<DailyLetterPickupManager>();
+				instance.letter = WordHuntManager.GetNewDailyLetter();
+				HierarchyUtility.ReparentByHierarchyPathType(gameObject.transform, HierarchyPathType.Dynamic);
+				HierarchyUtility.SetAsLastSibling(gameObject.transform);
 			}
 			return instance;
 		}
@@ -28,7 +41,10 @@ public class DailyLetterPickupManager : MonoBehaviour
 	{
 		foreach (DailyLetterPickup pickup in pickups)
 		{
-			pickup.Letter = letter;
+			if (pickup != null)
+			{
+				pickup.Letter = letter;
+			}
 		}
 	}
 
@@ -40,7 +56,7 @@ public class DailyLetterPickupManager : MonoBehaviour
 
 	public void UpdateLetter()
 	{
-		letter = PlayerInfo.Instance.GetNewDailyLetter();
+		letter = WordHuntManager.GetNewDailyLetter();
 		NotifyPickups();
 	}
 }

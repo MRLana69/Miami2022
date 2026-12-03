@@ -1,7 +1,6 @@
 using UnityEngine;
 
 [AddComponentMenu("NGUI/UI/Image Button")]
-[ExecuteInEditMode]
 public class UIImageButton : MonoBehaviour
 {
 	public UISprite target;
@@ -12,37 +11,104 @@ public class UIImageButton : MonoBehaviour
 
 	public string pressedSprite;
 
-	private void OnEnable()
+	public string disabledSprite;
+
+	public bool pixelSnap = true;
+
+	public bool isEnabled
 	{
-		if (target != null)
+		get
 		{
-			target.spriteName = ((!UICamera.IsHighlighted(base.gameObject)) ? normalSprite : hoverSprite);
+			Collider component = base.gameObject.GetComponent<Collider>();
+			return (bool)component && component.enabled;
+		}
+		set
+		{
+			Collider component = base.gameObject.GetComponent<Collider>();
+			if ((bool)component && component.enabled != value)
+			{
+				component.enabled = value;
+				UpdateImage();
+			}
 		}
 	}
 
-	private void Start()
+	private void OnEnable()
 	{
 		if (target == null)
 		{
 			target = GetComponentInChildren<UISprite>();
 		}
+		UpdateImage();
+	}
+
+	private void OnValidate()
+	{
+		if (target != null)
+		{
+			if (string.IsNullOrEmpty(normalSprite))
+			{
+				normalSprite = target.spriteName;
+			}
+			if (string.IsNullOrEmpty(hoverSprite))
+			{
+				hoverSprite = target.spriteName;
+			}
+			if (string.IsNullOrEmpty(pressedSprite))
+			{
+				pressedSprite = target.spriteName;
+			}
+			if (string.IsNullOrEmpty(disabledSprite))
+			{
+				disabledSprite = target.spriteName;
+			}
+		}
+	}
+
+	private void UpdateImage()
+	{
+		if (target != null)
+		{
+			if (isEnabled)
+			{
+				SetSprite((!UICamera.IsHighlighted(base.gameObject)) ? normalSprite : hoverSprite);
+			}
+			else
+			{
+				SetSprite(disabledSprite);
+			}
+		}
 	}
 
 	private void OnHover(bool isOver)
 	{
-		if (base.enabled && target != null)
+		if (isEnabled && target != null)
 		{
-			target.spriteName = ((!isOver) ? normalSprite : hoverSprite);
-			target.MakePixelPerfect();
+			SetSprite((!isOver) ? normalSprite : hoverSprite);
 		}
 	}
 
 	private void OnPress(bool pressed)
 	{
-		if (base.enabled && target != null)
+		if (pressed)
 		{
-			target.spriteName = ((!pressed) ? normalSprite : pressedSprite);
-			target.MakePixelPerfect();
+			SetSprite(pressedSprite);
+		}
+		else
+		{
+			UpdateImage();
+		}
+	}
+
+	private void SetSprite(string sprite)
+	{
+		if (!(target.atlas == null) && target.atlas.GetSprite(sprite) != null)
+		{
+			target.spriteName = sprite;
+			if (pixelSnap)
+			{
+				target.MakePixelPerfect();
+			}
 		}
 	}
 }

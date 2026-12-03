@@ -8,9 +8,13 @@ public struct MissionTemplate
 
 	public string ultraShortDescriptionSingle;
 
-	public Missions.MissionTarget missionTarget;
+	public MissionTarget missionTarget;
 
 	public bool singleRun;
 
 	public bool completeIfLess;
+
+	public bool completeIfEqual;
+
+	public bool resetDuringRun;
 }

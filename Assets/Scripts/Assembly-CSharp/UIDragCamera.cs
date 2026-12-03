@@ -2,29 +2,13 @@ using UnityEngine;
 
 [ExecuteInEditMode]
 [AddComponentMenu("NGUI/Interaction/Drag Camera")]
-public class UIDragCamera : IgnoreTimeScale
+public class UIDragCamera : MonoBehaviour
 {
 	public UIDraggableCamera draggableCamera;
 
-	[SerializeField]
-	[HideInInspector]
-	private Component target;
-
 	private void Awake()
 	{
-		if (target != null)
-		{
-			if (draggableCamera == null)
-			{
-				draggableCamera = target.GetComponent<UIDraggableCamera>();
-				if (draggableCamera == null)
-				{
-					draggableCamera = target.gameObject.AddComponent<UIDraggableCamera>();
-				}
-			}
-			target = null;
-		}
-		else if (draggableCamera == null)
+		if (draggableCamera == null)
 		{
 			draggableCamera = NGUITools.FindInParents<UIDraggableCamera>(base.gameObject);
 		}
@@ -32,7 +16,7 @@ public class UIDragCamera : IgnoreTimeScale
 
 	private void OnPress(bool isPressed)
 	{
-		if (base.enabled && NGUITools.GetActive(base.gameObject) && draggableCamera != null)
+		if (base.enabled && NGUITools.GetActive(base.gameObject) && draggableCamera != null && draggableCamera.enabled)
 		{
 			draggableCamera.Press(isPressed);
 		}
@@ -40,7 +24,7 @@ public class UIDragCamera : IgnoreTimeScale
 
 	private void OnDrag(Vector2 delta)
 	{
-		if (base.enabled && NGUITools.GetActive(base.gameObject) && draggableCamera != null)
+		if (base.enabled && NGUITools.GetActive(base.gameObject) && draggableCamera != null && draggableCamera.enabled)
 		{
 			draggableCamera.Drag(delta);
 		}
@@ -48,7 +32,7 @@ public class UIDragCamera : IgnoreTimeScale
 
 	private void OnScroll(float delta)
 	{
-		if (base.enabled && NGUITools.GetActive(base.gameObject) && draggableCamera != null)
+		if (base.enabled && NGUITools.GetActive(base.gameObject) && draggableCamera != null && draggableCamera.enabled)
 		{
 			draggableCamera.Scroll(delta);
 		}

@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 public class FacebookProfile
@@ -9,4 +10,6 @@ public class FacebookProfile
 	public string fullName;
 
 	public Texture2D image;
+
+	public DateTime refreshedTime;
 }

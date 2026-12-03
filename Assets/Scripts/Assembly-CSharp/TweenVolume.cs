@@ -1,10 +1,14 @@
+using System;
 using UnityEngine;
 
-[AddComponentMenu("NGUI/Tween/Volume")]
+[RequireComponent(typeof(AudioSource))]
+[AddComponentMenu("NGUI/Tween/Tween Volume")]
 public class TweenVolume : UITweener
 {
-	public float from;
+	[Range(0f, 1f)]
+	public float from = 1f;
 
+	[Range(0f, 1f)]
 	public float to = 1f;
 
 	private AudioSource mSource;
@@ -15,10 +19,10 @@ public class TweenVolume : UITweener
 		{
 			if (mSource == null)
 			{
-				mSource = base.GetComponent<AudioSource>();
+				mSource = GetComponent<AudioSource>();
 				if (mSource == null)
 				{
-					mSource = GetComponentInChildren<AudioSource>();
+					mSource = GetComponent<AudioSource>();
 					if (mSource == null)
 					{
 						Debug.LogError("TweenVolume needs an AudioSource to work with", this);
@@ -30,29 +34,61 @@ public class TweenVolume : UITweener
 		}
 	}
 
+	[Obsolete("Use 'value' instead")]
 	public float volume
 	{
 		get
 		{
-			return audioSource.volume;
+			return value;
 		}
 		set
 		{
-			audioSource.volume = value;
+			this.value = value;
+		}
+	}
+
+	public float value
+	{
+		get
+		{
+			return (!(audioSource != null)) ? 0f : mSource.volume;
+		}
+		set
+		{
+			if (audioSource != null)
+			{
+				mSource.volume = value;
+			}
 		}
 	}
 
 	protected override void OnUpdate(float factor, bool isFinished)
 	{
-		volume = from * (1f - factor) + to * factor;
+		value = from * (1f - factor) + to * factor;
 		mSource.enabled = mSource.volume > 0.01f;
 	}
 
 	public static TweenVolume Begin(GameObject go, float duration, float targetVolume)
 	{
 		TweenVolume tweenVolume = UITweener.Begin<TweenVolume>(go, duration);
-		tweenVolume.from = tweenVolume.volume;
+		tweenVolume.from = tweenVolume.value;
 		tweenVolume.to = targetVolume;
+		if (targetVolume > 0f)
+		{
+			AudioSource audioSource = tweenVolume.audioSource;
+			audioSource.enabled = true;
+			audioSource.Play();
+		}
 		return tweenVolume;
+	}
+
+	public override void SetStartToCurrentValue()
+	{
+		from = value;
+	}
+
+	public override void SetEndToCurrentValue()
+	{
+		to = value;
 	}
 }

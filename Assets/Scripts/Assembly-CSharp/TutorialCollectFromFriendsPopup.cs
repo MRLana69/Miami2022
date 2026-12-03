@@ -1,61 +1,63 @@
+using JetBrains.Annotations;
+using SYBO.Subway.Info;
+using UI.Popups;
 using UnityEngine;
 
 public class TutorialCollectFromFriendsPopup : CharacterPopup
 {
 	[SerializeField]
-	private UILabel topTitle;
+	private GameObject _centerAnchor;
 
 	[SerializeField]
-	private UILabel bottomTitle;
+	private UILabel _topTitle;
 
 	[SerializeField]
-	private UILabel subTitle;
+	private UILabel _buttonText;
 
 	[SerializeField]
-	private UILabel line1Big;
+	private GameObject _tutorialMultiLinesPrefab;
 
-	[SerializeField]
-	private UILabel line1Small;
+	private TutorialMultilineLabelsHelper _tutorialLinesHelper;
 
-	[SerializeField]
-	private UILabel line2Big;
-
-	[SerializeField]
-	private UILabel line2Small;
-
-	[SerializeField]
-	private UILabel line3Big;
-
-	[SerializeField]
-	private UILabel line3Small;
-
-	[SerializeField]
-	private UILabel buttonText;
-
-	private void OnEnable()
+	protected override float screenOffset
 	{
-		SetCharacter(Characters.CharacterType.slick);
-		topTitle.text = "Friends";
-		bottomTitle.text = "Are Gold!";
-		subTitle.text = "Get COINS when\nyour friends play !";
-		line1Big.text = "HOW does it work?";
-		line1Small.text = "Friend does 50 runs = COIN BAG";
-		line2Big.text = "What's inside the BAG?";
-		line2Small.text = "Up to 350 COINS in each!";
-		line3Big.text = "Get COINS right now!";
-		line3Small.text = "There's a BONUS waiting for you!";
-		buttonText.text = "Collect Coins!";
+		get
+		{
+			return -13f;
+		}
 	}
 
-	private void OkClicked()
+	protected override void Init()
 	{
-		Flurry.LogEventWithAParameter("POPUP Screen GuidelineCollectPopup", "Result", "Ok");
-		UIScreenController.Instance.ClosePopup();
+		base.Init();
+		_tutorialLinesHelper = TutorialMultilineLabelsHelper.AddToGameObject(_centerAnchor, _tutorialMultiLinesPrefab);
 	}
 
-	private void CloseClicked()
+	protected override void Show()
 	{
-		Flurry.LogEventWithAParameter("POPUP Screen GuidelineCollectPopup", "Result", "Cancel");
-		UIScreenController.Instance.ClosePopup();
+		base.Show();
+		SetCharacter(Characters.CharacterId.slick, new Vector2(39f, -5f), null, 19f, false, null, false);
+		_topTitle.text = Strings.Get("POPUP_TUTORIAL_COLLECT_FROM_FRIENDS_TITLE");
+		_buttonText.text = Strings.Get("POPUP_TUTORIAL_COLLECT_FROM_FRIENDS_BUTTON");
+		_tutorialLinesHelper.SetText("POPUP_TUTORIAL_COLLECT_FROM_FRIENDS_LINE1BIG", "POPUP_TUTORIAL_COLLECT_FROM_FRIENDS_LINE1SMALL", "POPUP_TUTORIAL_COLLECT_FROM_FRIENDS_LINE2BIG", "POPUP_TUTORIAL_COLLECT_FROM_FRIENDS_LINE2SMALL", "POPUP_TUTORIAL_COLLECT_FROM_FRIENDS_LINE3BIG", "POPUP_TUTORIAL_COLLECT_FROM_FRIENDS_LINE3SMALL");
+	}
+
+	protected override void Hide()
+	{
+		HideCharacter();
+	}
+
+	[UsedImplicitly]
+	public void OkClicked()
+	{
+		Flurry.LogOkPressedOnPopup(UIScreens.GetFlurryPopUpWithOkAndCloseName(base.gameObject.name));
+		UIScreenController.Instance.CloseActivePopups(screenName);
+	}
+
+	[UsedImplicitly]
+	public void CloseClicked()
+	{
+		Flurry.LogClosePressedOnPopup(UIScreens.GetFlurryPopUpWithOkAndCloseName(base.gameObject.name));
+		UIScreenController.Instance.CloseActivePopups(screenName);
 	}
 }

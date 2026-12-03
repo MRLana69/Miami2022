@@ -13,20 +13,24 @@ public class UIButtonScale : MonoBehaviour
 
 	private Vector3 mScale;
 
-	private bool mInitDone;
-
 	private bool mStarted;
-
-	private bool mHighlighted;
 
 	private void Start()
 	{
-		mStarted = true;
+		if (!mStarted)
+		{
+			mStarted = true;
+			if (tweenTarget == null)
+			{
+				tweenTarget = base.transform;
+			}
+			mScale = tweenTarget.localScale;
+		}
 	}
 
 	private void OnEnable()
 	{
-		if (mStarted && mHighlighted)
+		if (mStarted)
 		{
 			OnHover(UICamera.IsHighlighted(base.gameObject));
 		}
@@ -34,34 +38,24 @@ public class UIButtonScale : MonoBehaviour
 
 	private void OnDisable()
 	{
-		if (tweenTarget != null)
+		if (mStarted && tweenTarget != null)
 		{
 			TweenScale component = tweenTarget.GetComponent<TweenScale>();
 			if (component != null)
 			{
-				component.scale = mScale;
+				component.value = mScale;
 				component.enabled = false;
 			}
 		}
-	}
-
-	private void Init()
-	{
-		mInitDone = true;
-		if (tweenTarget == null)
-		{
-			tweenTarget = base.transform;
-		}
-		mScale = tweenTarget.localScale;
 	}
 
 	private void OnPress(bool isPressed)
 	{
 		if (base.enabled)
 		{
-			if (!mInitDone)
+			if (!mStarted)
 			{
-				Init();
+				Start();
 			}
 			TweenScale.Begin(tweenTarget.gameObject, duration, isPressed ? Vector3.Scale(mScale, pressed) : ((!UICamera.IsHighlighted(base.gameObject)) ? mScale : Vector3.Scale(mScale, hover))).method = UITweener.Method.EaseInOut;
 		}
@@ -71,12 +65,19 @@ public class UIButtonScale : MonoBehaviour
 	{
 		if (base.enabled)
 		{
-			if (!mInitDone)
+			if (!mStarted)
 			{
-				Init();
+				Start();
 			}
 			TweenScale.Begin(tweenTarget.gameObject, duration, (!isOver) ? mScale : Vector3.Scale(mScale, hover)).method = UITweener.Method.EaseInOut;
-			mHighlighted = isOver;
+		}
+	}
+
+	private void OnSelect(bool isSelected)
+	{
+		if (base.enabled && (!isSelected || UICamera.currentScheme == UICamera.ControlScheme.Controller))
+		{
+			OnHover(isSelected);
 		}
 	}
 }

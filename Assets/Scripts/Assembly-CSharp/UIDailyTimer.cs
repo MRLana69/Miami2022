@@ -1,4 +1,6 @@
 using System;
+using Data.Save;
+using Kiloo.Common.Extensions;
 using UnityEngine;
 
 public class UIDailyTimer : MonoBehaviour
@@ -6,27 +8,27 @@ public class UIDailyTimer : MonoBehaviour
 	[SerializeField]
 	private UILabel _timerLabel;
 
-	[SerializeField]
-	private string prefix = string.Empty;
+	private bool _refreshPage;
 
-	private bool doARefresh;
-
-	private TimeSpan timeLeft;
+	private int _totalSeconds = -1;
 
 	private void Update()
 	{
-		timeLeft = PlayerInfo.Instance.dailyWordExpireTime - DateTime.UtcNow;
-		if (timeLeft.Ticks > 0)
+		TimeSpan ts = EventsSave.wordHuntTimeLeft;
+		if (ts.Ticks <= 0)
 		{
-			_timerLabel.text = string.Format("{0} {1:00}:{2:00}:{3:00}", prefix, timeLeft.Hours, timeLeft.Minutes, timeLeft.Seconds);
-			return;
+			ts = EventsSave.dailyWordDeviceTimeLeft;
 		}
-		_timerLabel.text = string.Format("{0} {1:00}:{2:00}:{3:00}", prefix, 0, 0, 0);
-		if (doARefresh)
+		int num = (int)ts.TotalSeconds;
+		if (_totalSeconds != num)
 		{
-			Debug.Log("refresh timer bug fix");
-			SendMessageUpwards("RefreshDailyChallenge", SendMessageOptions.DontRequireReceiver);
-			doARefresh = false;
+			_totalSeconds = num;
+			_timerLabel.text = ts.NicifyTimeString();
+			if (_refreshPage)
+			{
+				SendMessageUpwards("RefreshDailyChallenge", SendMessageOptions.DontRequireReceiver);
+				_refreshPage = false;
+			}
 		}
 	}
 
@@ -34,7 +36,7 @@ public class UIDailyTimer : MonoBehaviour
 	{
 		if (!paused)
 		{
-			doARefresh = true;
+			_refreshPage = true;
 		}
 	}
 }

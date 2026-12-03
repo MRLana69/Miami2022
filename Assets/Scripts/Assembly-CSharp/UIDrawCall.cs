@@ -1,60 +1,259 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
 
-[AddComponentMenu("NGUI/Internal/Draw Call")]
 [ExecuteInEditMode]
+[AddComponentMenu("NGUI/Internal/Draw Call")]
 public class UIDrawCall : MonoBehaviour
 {
 	public enum Clipping
 	{
 		None = 0,
-		HardClip = 1,
-		AlphaClip = 2,
-		SoftClip = 3
+		TextureMask = 1,
+		SoftClip = 3,
+		ConstrainButDontClip = 4
 	}
 
+	public delegate void OnRenderCallback(Material mat);
+
+	public delegate void OnCreateDrawCall(UIDrawCall dc, MeshFilter filter, MeshRenderer ren);
+
+	public enum ShadowMode
+	{
+		None = 0,
+		Receive = 1,
+		CastAndReceive = 2
+	}
+
+	private static BetterList<UIDrawCall> mActiveList = new BetterList<UIDrawCall>();
+
+	private static BetterList<UIDrawCall> mInactiveList = new BetterList<UIDrawCall>();
+
+	[NonSerialized]
+	[HideInInspector]
+	public int widgetCount;
+
+	[NonSerialized]
+	[HideInInspector]
+	public int depthStart = int.MaxValue;
+
+	[NonSerialized]
+	[HideInInspector]
+	public int depthEnd = int.MinValue;
+
+	[NonSerialized]
+	[HideInInspector]
+	public UIPanel manager;
+
+	[NonSerialized]
+	[HideInInspector]
+	public UIPanel panel;
+
+	[NonSerialized]
+	[HideInInspector]
+	public Texture2D clipTexture;
+
+	[NonSerialized]
+	[HideInInspector]
+	public bool alwaysOnScreen;
+
+	[NonSerialized]
+	[HideInInspector]
+	public List<Vector3> verts = new List<Vector3>();
+
+	[NonSerialized]
+	[HideInInspector]
+	public List<Vector3> norms = new List<Vector3>();
+
+	[NonSerialized]
+	[HideInInspector]
+	public List<Vector4> tans = new List<Vector4>();
+
+	[NonSerialized]
+	[HideInInspector]
+	public List<Vector2> uvs = new List<Vector2>();
+
+	[NonSerialized]
+	[HideInInspector]
+	public List<Vector4> uv2 = new List<Vector4>();
+
+	[NonSerialized]
+	[HideInInspector]
+	public List<Color> cols = new List<Color>();
+
+	[NonSerialized]
+	private Material mMaterial;
+
+	[NonSerialized]
+	private Texture mTexture;
+
+	[NonSerialized]
+	private Shader mShader;
+
+	[NonSerialized]
+	private int mClipCount;
+
+	[NonSerialized]
 	private Transform mTrans;
 
-	private Material mSharedMat;
+	[NonSerialized]
+	private Mesh mMesh;
 
-	private Mesh mMesh0;
-
-	private Mesh mMesh1;
-
+	[NonSerialized]
 	private MeshFilter mFilter;
 
-	private MeshRenderer mRen;
+	[NonSerialized]
+	private MeshRenderer mRenderer;
 
-	private Clipping mClipping;
+	[NonSerialized]
+	private Material mDynamicMat;
 
-	private Vector4 mClipRange;
-
-	private Vector2 mClipSoft;
-
-	private Material mClippedMat;
-
-	private Material mDepthMat;
-
+	[NonSerialized]
 	private int[] mIndices;
 
-	private bool mDepthPass;
+	[NonSerialized]
+	private ShadowMode mShadowMode;
 
-	private bool mReset = true;
+	[NonSerialized]
+	private bool mRebuildMat = true;
 
-	private bool mEven = true;
+	[NonSerialized]
+	private bool mLegacyShader;
 
-	public bool depthPass
+	[NonSerialized]
+	private int mRenderQueue = 3000;
+
+	[NonSerialized]
+	private int mTriangles;
+
+	[NonSerialized]
+	public bool isDirty;
+
+	[NonSerialized]
+	private bool mTextureClip;
+
+	[NonSerialized]
+	private bool mIsNew = true;
+
+	public OnRenderCallback onRender;
+
+	public OnCreateDrawCall onCreateDrawCall;
+
+	[NonSerialized]
+	private string mSortingLayerName;
+
+	[NonSerialized]
+	private int mSortingOrder;
+
+	private static ColorSpace mColorSpace = ColorSpace.Uninitialized;
+
+	private const int maxIndexBufferCache = 10;
+
+	private static List<int[]> mCache = new List<int[]>(10);
+
+	protected MaterialPropertyBlock mBlock;
+
+	private static int[] ClipRange = null;
+
+	private static int[] ClipArgs = null;
+
+	private static int dx9BugWorkaround = -1;
+
+	[Obsolete("Use UIDrawCall.activeList")]
+	public static BetterList<UIDrawCall> list
 	{
 		get
 		{
-			return mDepthPass;
+			return mActiveList;
+		}
+	}
+
+	public static BetterList<UIDrawCall> activeList
+	{
+		get
+		{
+			return mActiveList;
+		}
+	}
+
+	public static BetterList<UIDrawCall> inactiveList
+	{
+		get
+		{
+			return mInactiveList;
+		}
+	}
+
+	public int renderQueue
+	{
+		get
+		{
+			return mRenderQueue;
 		}
 		set
 		{
-			if (mDepthPass != value)
+			if (mRenderQueue != value)
 			{
-				mDepthPass = value;
-				mReset = true;
+				mRenderQueue = value;
+				if (mDynamicMat != null)
+				{
+					mDynamicMat.renderQueue = value;
+				}
 			}
+		}
+	}
+
+	public int sortingOrder
+	{
+		get
+		{
+			return mSortingOrder;
+		}
+		set
+		{
+			if (mSortingOrder != value)
+			{
+				mSortingOrder = value;
+				if (mRenderer != null)
+				{
+					mRenderer.sortingOrder = value;
+				}
+			}
+		}
+	}
+
+	public string sortingLayerName
+	{
+		get
+		{
+			if (!string.IsNullOrEmpty(mSortingLayerName))
+			{
+				return mSortingLayerName;
+			}
+			if (mRenderer == null)
+			{
+				return null;
+			}
+			mSortingLayerName = mRenderer.sortingLayerName;
+			return mSortingLayerName;
+		}
+		set
+		{
+			if (mRenderer != null && mSortingLayerName != value)
+			{
+				mSortingLayerName = value;
+				mRenderer.sortingLayerName = value;
+			}
+		}
+	}
+
+	public int finalRenderQueue
+	{
+		get
+		{
+			return (!(mDynamicMat != null)) ? mRenderQueue : mDynamicMat.renderQueue;
 		}
 	}
 
@@ -70,15 +269,94 @@ public class UIDrawCall : MonoBehaviour
 		}
 	}
 
-	public Material material
+	public Material baseMaterial
 	{
 		get
 		{
-			return mSharedMat;
+			return mMaterial;
 		}
 		set
 		{
-			mSharedMat = value;
+			if (mMaterial != value)
+			{
+				mMaterial = value;
+				mRebuildMat = true;
+			}
+		}
+	}
+
+	public Material dynamicMaterial
+	{
+		get
+		{
+			return mDynamicMat;
+		}
+	}
+
+	public Texture mainTexture
+	{
+		get
+		{
+			return mTexture;
+		}
+		set
+		{
+			mTexture = value;
+			if (mBlock == null)
+			{
+				mBlock = new MaterialPropertyBlock();
+			}
+			mBlock.SetTexture("_MainTex", value ?? Texture2D.whiteTexture);
+		}
+	}
+
+	public Shader shader
+	{
+		get
+		{
+			return mShader;
+		}
+		set
+		{
+			if (mShader != value)
+			{
+				mShader = value;
+				mRebuildMat = true;
+			}
+		}
+	}
+
+	public ShadowMode shadowMode
+	{
+		get
+		{
+			return mShadowMode;
+		}
+		set
+		{
+			if (mShadowMode == value)
+			{
+				return;
+			}
+			mShadowMode = value;
+			if (mRenderer != null)
+			{
+				if (mShadowMode == ShadowMode.None)
+				{
+					mRenderer.shadowCastingMode = ShadowCastingMode.Off;
+					mRenderer.receiveShadows = false;
+				}
+				else if (mShadowMode == ShadowMode.Receive)
+				{
+					mRenderer.shadowCastingMode = ShadowCastingMode.Off;
+					mRenderer.receiveShadows = true;
+				}
+				else
+				{
+					mRenderer.shadowCastingMode = ShadowCastingMode.On;
+					mRenderer.receiveShadows = true;
+				}
+			}
 		}
 	}
 
@@ -86,165 +364,142 @@ public class UIDrawCall : MonoBehaviour
 	{
 		get
 		{
-			Mesh mesh = ((!mEven) ? mMesh1 : mMesh0);
-			return (mesh != null) ? (mesh.vertexCount >> 1) : 0;
+			return (mMesh != null) ? mTriangles : 0;
 		}
 	}
 
-	public Clipping clipping
+	public bool isClipped
 	{
 		get
 		{
-			return mClipping;
-		}
-		set
-		{
-			if (mClipping != value)
-			{
-				mClipping = value;
-				mReset = true;
-			}
+			return mClipCount != 0;
 		}
 	}
 
-	public Vector4 clipRange
+	private void CreateMaterial()
 	{
-		get
+		mTextureClip = false;
+		mLegacyShader = false;
+		mClipCount = panel.clipCount;
+		string text = ((mShader != null) ? mShader.name : ((!(mMaterial != null)) ? "Unlit/Transparent Colored" : mMaterial.shader.name));
+		text = text.Replace("GUI/Text Shader", "Unlit/Text");
+		if (text.Length > 2 && text[text.Length - 2] == ' ')
 		{
-			return mClipRange;
+			int num = text[text.Length - 1];
+			if (num > 48 && num <= 57)
+			{
+				text = text.Substring(0, text.Length - 2);
+			}
 		}
-		set
+		if (text.StartsWith("Hidden/"))
 		{
-			mClipRange = value;
+			text = text.Substring(7);
+		}
+		text = text.Replace(" (SoftClip)", string.Empty);
+		text = text.Replace(" (TextureClip)", string.Empty);
+		if (panel != null && panel.clipping == Clipping.TextureMask)
+		{
+			mTextureClip = true;
+			shader = Shader.Find("Hidden/" + text + " (TextureClip)");
+			if (mClipCount > 1)
+			{
+				shader = Shader.Find("Hidden/" + text + " (TextureClip) " + mClipCount);
+			}
+		}
+		else if (mClipCount != 0)
+		{
+			shader = Shader.Find("Hidden/" + text + " " + mClipCount);
+			if (shader == null)
+			{
+				shader = Shader.Find(text + " " + mClipCount);
+			}
+			if (shader == null && mClipCount == 1)
+			{
+				mLegacyShader = true;
+				shader = Shader.Find(text + " (SoftClip)");
+			}
+		}
+		else
+		{
+			shader = Shader.Find(text);
+		}
+		if (shader == null)
+		{
+			shader = Shader.Find("Unlit/Transparent Colored");
+		}
+		if (mMaterial != null)
+		{
+			mDynamicMat = new Material(mMaterial);
+			mDynamicMat.name = "[NGUI] " + mMaterial.name;
+			mDynamicMat.hideFlags = HideFlags.DontSave | HideFlags.NotEditable;
+			mDynamicMat.CopyPropertiesFromMaterial(mMaterial);
+			string[] shaderKeywords = mMaterial.shaderKeywords;
+			for (int i = 0; i < shaderKeywords.Length; i++)
+			{
+				mDynamicMat.EnableKeyword(shaderKeywords[i]);
+			}
+			if (shader != null)
+			{
+				mDynamicMat.shader = shader;
+			}
+			else if (mClipCount != 0)
+			{
+				Debug.LogError(text + " shader doesn't have a clipped shader version for " + mClipCount + " clip regions");
+			}
+		}
+		else
+		{
+			mDynamicMat = new Material(shader);
+			mDynamicMat.name = "[NGUI] " + shader.name;
+			mDynamicMat.hideFlags = HideFlags.DontSave | HideFlags.NotEditable;
 		}
 	}
 
-	public Vector2 clipSoftness
+	private Material RebuildMaterial()
 	{
-		get
+		NGUITools.DestroyImmediate(mDynamicMat);
+		CreateMaterial();
+		mDynamicMat.renderQueue = mRenderQueue;
+		if (mRenderer != null)
 		{
-			return mClipSoft;
+			mRenderer.sharedMaterials = new Material[1] { mDynamicMat };
+			mRenderer.sortingLayerName = mSortingLayerName;
+			mRenderer.sortingOrder = mSortingOrder;
 		}
-		set
-		{
-			mClipSoft = value;
-		}
-	}
-
-	private Mesh GetMesh(ref bool rebuildIndices, int vertexCount)
-	{
-		mEven = !mEven;
-		if (mEven)
-		{
-			if (mMesh0 == null)
-			{
-				mMesh0 = new Mesh();
-				mMesh0.hideFlags = HideFlags.DontSave;
-				mMesh0.name = "Mesh0 for " + mSharedMat.name;
-				rebuildIndices = true;
-			}
-			else if (rebuildIndices || mMesh0.vertexCount != vertexCount)
-			{
-				rebuildIndices = true;
-				mMesh0.Clear();
-			}
-			return mMesh0;
-		}
-		if (mMesh1 == null)
-		{
-			mMesh1 = new Mesh();
-			mMesh1.hideFlags = HideFlags.DontSave;
-			mMesh1.name = "Mesh1 for " + mSharedMat.name;
-			rebuildIndices = true;
-		}
-		else if (rebuildIndices || mMesh1.vertexCount != vertexCount)
-		{
-			rebuildIndices = true;
-			mMesh1.Clear();
-		}
-		return mMesh1;
+		return mDynamicMat;
 	}
 
 	private void UpdateMaterials()
 	{
-		if (mClipping != Clipping.None)
+		if (!(panel == null) && (mRebuildMat || mDynamicMat == null || mClipCount != panel.clipCount || mTextureClip != (panel.clipping == Clipping.TextureMask)))
 		{
-			Shader shader = null;
-			if (mClipping != Clipping.None)
-			{
-				string text = mSharedMat.shader.name;
-				text = text.Replace(" (HardClip)", string.Empty);
-				text = text.Replace(" (AlphaClip)", string.Empty);
-				text = text.Replace(" (SoftClip)", string.Empty);
-				if (mClipping == Clipping.HardClip)
-				{
-					shader = Shader.Find(text + " (HardClip)");
-				}
-				else if (mClipping == Clipping.AlphaClip)
-				{
-					shader = Shader.Find(text + " (AlphaClip)");
-				}
-				else if (mClipping == Clipping.SoftClip)
-				{
-					shader = Shader.Find(text + " (SoftClip)");
-				}
-				string graphicsDeviceName = SystemInfo.graphicsDeviceName;
-				if (graphicsDeviceName.Contains("Adreno") && graphicsDeviceName.Contains("205") && mClipping == Clipping.HardClip)
-				{
-					mClipping = Clipping.AlphaClip;
-					shader = Shader.Find(text + " (AlphaClip)");
-				}
-				if (shader == null)
-				{
-					mClipping = Clipping.None;
-				}
-			}
-			if (shader != null)
-			{
-				mClippedMat = new Material(mSharedMat);
-				mClippedMat.hideFlags = HideFlags.DontSave;
-				mClippedMat.shader = shader;
-			}
-		}
-		else if (mClippedMat != null)
-		{
-			NGUITools.Destroy(mClippedMat);
-			mClippedMat = null;
-		}
-		if (mDepthPass)
-		{
-			if (mDepthMat == null)
-			{
-				Shader shader2 = Shader.Find("Unlit/Depth Cutout");
-				mDepthMat = new Material(shader2);
-				mDepthMat.hideFlags = HideFlags.DontSave;
-				mDepthMat.mainTexture = mSharedMat.mainTexture;
-			}
-		}
-		else if (mDepthMat != null)
-		{
-			NGUITools.Destroy(mDepthMat);
-			mDepthMat = null;
-		}
-		Material material = ((!(mClippedMat != null)) ? mSharedMat : mClippedMat);
-		if (mDepthMat != null)
-		{
-			if (mRen.sharedMaterials == null || mRen.sharedMaterials.Length != 2 || !(mRen.sharedMaterials[1] == material))
-			{
-				mRen.sharedMaterials = new Material[2] { mDepthMat, material };
-			}
-		}
-		else if (mRen.sharedMaterial != material)
-		{
-			mRen.sharedMaterials = new Material[1] { material };
+			RebuildMaterial();
+			mRebuildMat = false;
 		}
 	}
 
-	public void Set(BetterList<Vector3> verts, BetterList<Vector3> norms, BetterList<Vector4> tans, BetterList<Vector2> uvs, BetterList<Color32> cols)
+	public void UpdateGeometry(int widgetCount)
 	{
-		int size = verts.size;
-		if (size > 0 && size == uvs.size && size == cols.size && size % 4 == 0)
+		this.widgetCount = widgetCount;
+		int count = verts.Count;
+		if (count > 0 && count == uvs.Count && count == cols.Count && count % 4 == 0)
 		{
+			if (mColorSpace == ColorSpace.Uninitialized)
+			{
+				mColorSpace = QualitySettings.activeColorSpace;
+			}
+			if (mColorSpace == ColorSpace.Linear)
+			{
+				for (int i = 0; i < count; i++)
+				{
+					Color value = cols[i];
+					value.r = Mathf.GammaToLinearSpace(value.r);
+					value.g = Mathf.GammaToLinearSpace(value.g);
+					value.b = Mathf.GammaToLinearSpace(value.b);
+					value.a = Mathf.GammaToLinearSpace(value.a);
+					cols[i] = value;
+				}
+			}
 			if (mFilter == null)
 			{
 				mFilter = base.gameObject.GetComponent<MeshFilter>();
@@ -253,60 +508,90 @@ public class UIDrawCall : MonoBehaviour
 			{
 				mFilter = base.gameObject.AddComponent<MeshFilter>();
 			}
-			if (mRen == null)
+			if (count < 65000)
 			{
-				mRen = base.gameObject.GetComponent<MeshRenderer>();
-			}
-			if (mRen == null)
-			{
-				mRen = base.gameObject.AddComponent<MeshRenderer>();
-				UpdateMaterials();
-			}
-			if (verts.size < 65000)
-			{
-				int num = (size >> 1) * 3;
-				bool rebuildIndices = mIndices == null || mIndices.Length != num;
-				if (rebuildIndices)
+				int num = (count >> 1) * 3;
+				bool flag = mIndices == null || mIndices.Length != num;
+				if (mMesh == null)
 				{
-					mIndices = new int[num];
-					int num2 = 0;
-					for (int i = 0; i < size; i += 4)
+					mMesh = new Mesh();
+					mMesh.hideFlags = HideFlags.DontSave;
+					mMesh.name = ((!(mMaterial != null)) ? "[NGUI] Mesh" : ("[NGUI] " + mMaterial.name));
+					if (dx9BugWorkaround == 0)
 					{
-						mIndices[num2++] = i;
-						mIndices[num2++] = i + 1;
-						mIndices[num2++] = i + 2;
-						mIndices[num2++] = i + 2;
-						mIndices[num2++] = i + 3;
-						mIndices[num2++] = i;
+						mMesh.MarkDynamic();
 					}
+					flag = true;
 				}
-				Mesh mesh = GetMesh(ref rebuildIndices, verts.size);
-				mesh.vertices = verts.ToArray();
-				if (norms != null)
+				bool flag2 = uvs.Count != count || cols.Count != count || uv2.Count != count || norms.Count != count || tans.Count != count;
+				if (!flag2 && panel != null && panel.renderQueue != UIPanel.RenderQueue.Automatic)
 				{
-					mesh.normals = norms.ToArray();
+					flag2 = mMesh == null || mMesh.vertexCount != verts.Count;
 				}
-				if (tans != null)
+				mTriangles = count >> 1;
+				if (mMesh.vertexCount != count)
 				{
-					mesh.tangents = tans.ToArray();
+					mMesh.Clear();
+					flag = true;
 				}
-				mesh.uv = uvs.ToArray();
-				mesh.colors32 = cols.ToArray();
-				if (rebuildIndices)
+				mMesh.SetVertices(verts);
+				mMesh.SetUVs(0, uvs);
+				mMesh.SetColors(cols);
+				mMesh.SetUVs(1, (uv2.Count != count) ? null : uv2);
+				mMesh.SetNormals((norms.Count != count) ? null : norms);
+				mMesh.SetTangents((tans.Count != count) ? null : tans);
+				if (flag)
 				{
-					mesh.triangles = mIndices;
+					mIndices = GenerateCachedIndexBuffer(count, num);
+					mMesh.triangles = mIndices;
 				}
-				mesh.RecalculateBounds();
-				mFilter.mesh = mesh;
+				if (flag2 || !alwaysOnScreen)
+				{
+					mMesh.RecalculateBounds();
+				}
+				mFilter.mesh = mMesh;
 			}
 			else
 			{
-				if (mFilter.mesh != null)
+				mTriangles = 0;
+				if (mMesh != null)
 				{
-					mFilter.mesh.Clear();
+					mMesh.Clear();
 				}
-				Debug.LogError("Too many vertices on one panel: " + verts.size);
+				Debug.LogError("Too many vertices on one panel: " + count);
 			}
+			if (mRenderer == null)
+			{
+				mRenderer = base.gameObject.GetComponent<MeshRenderer>();
+			}
+			if (mRenderer == null)
+			{
+				mRenderer = base.gameObject.AddComponent<MeshRenderer>();
+				if (mShadowMode == ShadowMode.None)
+				{
+					mRenderer.shadowCastingMode = ShadowCastingMode.Off;
+					mRenderer.receiveShadows = false;
+				}
+				else if (mShadowMode == ShadowMode.Receive)
+				{
+					mRenderer.shadowCastingMode = ShadowCastingMode.Off;
+					mRenderer.receiveShadows = true;
+				}
+				else
+				{
+					mRenderer.shadowCastingMode = ShadowCastingMode.On;
+					mRenderer.receiveShadows = true;
+				}
+			}
+			if (mIsNew)
+			{
+				mIsNew = false;
+				if (onCreateDrawCall != null)
+				{
+					onCreateDrawCall(this, mFilter, mRenderer);
+				}
+			}
+			UpdateMaterials();
 		}
 		else
 		{
@@ -314,39 +599,364 @@ public class UIDrawCall : MonoBehaviour
 			{
 				mFilter.mesh.Clear();
 			}
-			Debug.LogError("UIWidgets must fill the buffer with 4 vertices per quad. Found " + size);
+			Debug.LogError("UIWidgets must fill the buffer with 4 vertices per quad. Found " + count);
 		}
+		verts.Clear();
+		uvs.Clear();
+		uv2.Clear();
+		cols.Clear();
+		norms.Clear();
+		tans.Clear();
+	}
+
+	private int[] GenerateCachedIndexBuffer(int vertexCount, int indexCount)
+	{
+		int i = 0;
+		for (int count = mCache.Count; i < count; i++)
+		{
+			int[] array = mCache[i];
+			if (array != null && array.Length == indexCount)
+			{
+				return array;
+			}
+		}
+		int[] array2 = new int[indexCount];
+		int num = 0;
+		for (int j = 0; j < vertexCount; j += 4)
+		{
+			array2[num++] = j;
+			array2[num++] = j + 1;
+			array2[num++] = j + 2;
+			array2[num++] = j + 2;
+			array2[num++] = j + 3;
+			array2[num++] = j;
+		}
+		if (mCache.Count > 10)
+		{
+			mCache.RemoveAt(0);
+		}
+		mCache.Add(array2);
+		return array2;
 	}
 
 	private void OnWillRenderObject()
 	{
-		if (mReset)
+		UpdateMaterials();
+		if (mBlock != null)
 		{
-			mReset = false;
-			UpdateMaterials();
+			mRenderer.SetPropertyBlock(mBlock);
 		}
-		if (mClippedMat != null)
+		if (onRender != null)
 		{
-			mClippedMat.mainTextureOffset = new Vector2((0f - mClipRange.x) / mClipRange.z, (0f - mClipRange.y) / mClipRange.w);
-			mClippedMat.mainTextureScale = new Vector2(1f / mClipRange.z, 1f / mClipRange.w);
+			onRender(mDynamicMat ?? mMaterial);
+		}
+		if (mDynamicMat == null || mClipCount == 0)
+		{
+			return;
+		}
+		if (mTextureClip)
+		{
+			Vector4 drawCallClipRange = panel.drawCallClipRange;
+			Vector2 clipSoftness = panel.clipSoftness;
 			Vector2 vector = new Vector2(1000f, 1000f);
-			if (mClipSoft.x > 0f)
+			if (clipSoftness.x > 0f)
 			{
-				vector.x = mClipRange.z / mClipSoft.x;
+				vector.x = drawCallClipRange.z / clipSoftness.x;
 			}
-			if (mClipSoft.y > 0f)
+			if (clipSoftness.y > 0f)
 			{
-				vector.y = mClipRange.w / mClipSoft.y;
+				vector.y = drawCallClipRange.w / clipSoftness.y;
 			}
-			mClippedMat.SetVector("_ClipSharpness", vector);
+			mDynamicMat.SetVector(ClipRange[0], new Vector4((0f - drawCallClipRange.x) / drawCallClipRange.z, (0f - drawCallClipRange.y) / drawCallClipRange.w, 1f / drawCallClipRange.z, 1f / drawCallClipRange.w));
+			mDynamicMat.SetTexture("_ClipTex", clipTexture);
+			UIPanel parentPanel = panel.parentPanel;
+			if (!parentPanel.hasClipping)
+			{
+				return;
+			}
+			float angle = 0f;
+			drawCallClipRange = parentPanel.drawCallClipRange;
+			if (parentPanel != panel)
+			{
+				Vector3 vector2 = parentPanel.cachedTransform.InverseTransformPoint(panel.cachedTransform.position);
+				drawCallClipRange.x -= vector2.x;
+				drawCallClipRange.y -= vector2.y;
+				Vector3 eulerAngles = panel.cachedTransform.rotation.eulerAngles;
+				Vector3 eulerAngles2 = parentPanel.cachedTransform.rotation.eulerAngles;
+				Vector3 vector3 = eulerAngles2 - eulerAngles;
+				vector3.x = NGUIMath.WrapAngle(vector3.x);
+				vector3.y = NGUIMath.WrapAngle(vector3.y);
+				vector3.z = NGUIMath.WrapAngle(vector3.z);
+				if (Mathf.Abs(vector3.x) > 0.001f || Mathf.Abs(vector3.y) > 0.001f)
+				{
+					Debug.LogWarning("Panel can only be clipped properly if X and Y rotation is left at 0", panel);
+				}
+				angle = vector3.z;
+			}
+			SetClipping(1, drawCallClipRange, parentPanel.clipSoftness, angle);
 		}
+		else if (!mLegacyShader)
+		{
+			UIPanel parentPanel2 = panel;
+			int num = 0;
+			while (parentPanel2 != null)
+			{
+				if (parentPanel2.hasClipping)
+				{
+					float angle2 = 0f;
+					Vector4 drawCallClipRange2 = parentPanel2.drawCallClipRange;
+					if (parentPanel2 != panel)
+					{
+						Vector3 vector4 = parentPanel2.cachedTransform.InverseTransformPoint(panel.cachedTransform.position);
+						drawCallClipRange2.x -= vector4.x;
+						drawCallClipRange2.y -= vector4.y;
+						Vector3 eulerAngles3 = panel.cachedTransform.rotation.eulerAngles;
+						Vector3 eulerAngles4 = parentPanel2.cachedTransform.rotation.eulerAngles;
+						Vector3 vector5 = eulerAngles4 - eulerAngles3;
+						vector5.x = NGUIMath.WrapAngle(vector5.x);
+						vector5.y = NGUIMath.WrapAngle(vector5.y);
+						vector5.z = NGUIMath.WrapAngle(vector5.z);
+						if (Mathf.Abs(vector5.x) > 0.001f || Mathf.Abs(vector5.y) > 0.001f)
+						{
+							Debug.LogWarning("Panel can only be clipped properly if X and Y rotation is left at 0", panel);
+						}
+						angle2 = vector5.z;
+					}
+					SetClipping(num++, drawCallClipRange2, parentPanel2.clipSoftness, angle2);
+				}
+				parentPanel2 = parentPanel2.parentPanel;
+			}
+		}
+		else
+		{
+			Vector2 clipSoftness2 = panel.clipSoftness;
+			Vector4 drawCallClipRange3 = panel.drawCallClipRange;
+			Vector2 mainTextureOffset = new Vector2((0f - drawCallClipRange3.x) / drawCallClipRange3.z, (0f - drawCallClipRange3.y) / drawCallClipRange3.w);
+			Vector2 mainTextureScale = new Vector2(1f / drawCallClipRange3.z, 1f / drawCallClipRange3.w);
+			Vector2 vector6 = new Vector2(1000f, 1000f);
+			if (clipSoftness2.x > 0f)
+			{
+				vector6.x = drawCallClipRange3.z / clipSoftness2.x;
+			}
+			if (clipSoftness2.y > 0f)
+			{
+				vector6.y = drawCallClipRange3.w / clipSoftness2.y;
+			}
+			mDynamicMat.mainTextureOffset = mainTextureOffset;
+			mDynamicMat.mainTextureScale = mainTextureScale;
+			mDynamicMat.SetVector("_ClipSharpness", vector6);
+		}
+	}
+
+	private void SetClipping(int index, Vector4 cr, Vector2 soft, float angle)
+	{
+		angle *= -(float)Math.PI / 180f;
+		Vector2 vector = new Vector2(1000f, 1000f);
+		if (soft.x > 0f)
+		{
+			vector.x = cr.z / soft.x;
+		}
+		if (soft.y > 0f)
+		{
+			vector.y = cr.w / soft.y;
+		}
+		if (index < ClipRange.Length)
+		{
+			mDynamicMat.SetVector(ClipRange[index], new Vector4((0f - cr.x) / cr.z, (0f - cr.y) / cr.w, 1f / cr.z, 1f / cr.w));
+			mDynamicMat.SetVector(ClipArgs[index], new Vector4(vector.x, vector.y, Mathf.Sin(angle), Mathf.Cos(angle)));
+		}
+	}
+
+	private void Awake()
+	{
+		if (dx9BugWorkaround == -1)
+		{
+			RuntimePlatform platform = Application.platform;
+			dx9BugWorkaround = ((platform == RuntimePlatform.WindowsPlayer && SystemInfo.graphicsShaderLevel < 40 && SystemInfo.graphicsDeviceVersion.Contains("Direct3D")) ? 1 : 0);
+		}
+		if (ClipRange == null)
+		{
+			ClipRange = new int[4]
+			{
+				Shader.PropertyToID("_ClipRange0"),
+				Shader.PropertyToID("_ClipRange1"),
+				Shader.PropertyToID("_ClipRange2"),
+				Shader.PropertyToID("_ClipRange4")
+			};
+		}
+		if (ClipArgs == null)
+		{
+			ClipArgs = new int[4]
+			{
+				Shader.PropertyToID("_ClipArgs0"),
+				Shader.PropertyToID("_ClipArgs1"),
+				Shader.PropertyToID("_ClipArgs2"),
+				Shader.PropertyToID("_ClipArgs3")
+			};
+		}
+	}
+
+	private void OnEnable()
+	{
+		mRebuildMat = true;
+	}
+
+	private void OnDisable()
+	{
+		depthStart = int.MaxValue;
+		depthEnd = int.MinValue;
+		panel = null;
+		manager = null;
+		mMaterial = null;
+		mTexture = null;
+		clipTexture = null;
+		if (mRenderer != null)
+		{
+			mRenderer.sharedMaterials = new Material[0];
+		}
+		NGUITools.DestroyImmediate(mDynamicMat);
+		mDynamicMat = null;
 	}
 
 	private void OnDestroy()
 	{
-		NGUITools.DestroyImmediate(mMesh0);
-		NGUITools.DestroyImmediate(mMesh1);
-		NGUITools.DestroyImmediate(mClippedMat);
-		NGUITools.DestroyImmediate(mDepthMat);
+		NGUITools.DestroyImmediate(mMesh);
+		mMesh = null;
+	}
+
+	public static UIDrawCall Create(UIPanel panel, Material mat, Texture tex, Shader shader)
+	{
+		return Create(null, panel, mat, tex, shader);
+	}
+
+	private static UIDrawCall Create(string name, UIPanel pan, Material mat, Texture tex, Shader shader)
+	{
+		UIDrawCall uIDrawCall = Create(name);
+		uIDrawCall.gameObject.layer = pan.cachedGameObject.layer;
+		uIDrawCall.baseMaterial = mat;
+		uIDrawCall.mainTexture = tex;
+		uIDrawCall.shader = shader;
+		uIDrawCall.renderQueue = pan.startingRenderQueue;
+		uIDrawCall.sortingOrder = pan.sortingOrder;
+		uIDrawCall.manager = pan;
+		return uIDrawCall;
+	}
+
+	private static UIDrawCall Create(string name)
+	{
+		while (mInactiveList.size > 0)
+		{
+			UIDrawCall uIDrawCall = mInactiveList.Pop();
+			if (uIDrawCall != null)
+			{
+				mActiveList.Add(uIDrawCall);
+				if (name != null)
+				{
+					uIDrawCall.name = name;
+				}
+				NGUITools.SetActive(uIDrawCall.gameObject, true);
+				return uIDrawCall;
+			}
+		}
+		GameObject gameObject = new GameObject(name);
+		UnityEngine.Object.DontDestroyOnLoad(gameObject);
+		UIDrawCall uIDrawCall2 = gameObject.AddComponent<UIDrawCall>();
+		mActiveList.Add(uIDrawCall2);
+		return uIDrawCall2;
+	}
+
+	public static void ClearAll()
+	{
+		bool isPlaying = Application.isPlaying;
+		int num = mActiveList.size;
+		while (num > 0)
+		{
+			UIDrawCall uIDrawCall = mActiveList[--num];
+			if ((bool)uIDrawCall)
+			{
+				if (isPlaying)
+				{
+					NGUITools.SetActive(uIDrawCall.gameObject, false);
+				}
+				else
+				{
+					NGUITools.DestroyImmediate(uIDrawCall.gameObject);
+				}
+			}
+		}
+		mActiveList.Clear();
+	}
+
+	public static void ReleaseAll()
+	{
+		ClearAll();
+		ReleaseInactive();
+	}
+
+	public static void ReleaseInactive()
+	{
+		int num = mInactiveList.size;
+		while (num > 0)
+		{
+			UIDrawCall uIDrawCall = mInactiveList[--num];
+			if ((bool)uIDrawCall)
+			{
+				NGUITools.DestroyImmediate(uIDrawCall.gameObject);
+			}
+		}
+		mInactiveList.Clear();
+	}
+
+	public static int Count(UIPanel panel)
+	{
+		int num = 0;
+		for (int i = 0; i < mActiveList.size; i++)
+		{
+			if (mActiveList[i].manager == panel)
+			{
+				num++;
+			}
+		}
+		return num;
+	}
+
+	public static void Destroy(UIDrawCall dc)
+	{
+		if (!dc)
+		{
+			return;
+		}
+		if (dc.onCreateDrawCall != null)
+		{
+			NGUITools.Destroy(dc.gameObject);
+			return;
+		}
+		dc.onRender = null;
+		if (Application.isPlaying)
+		{
+			if (mActiveList.Remove(dc))
+			{
+				NGUITools.SetActive(dc.gameObject, false);
+				mInactiveList.Add(dc);
+				dc.mIsNew = true;
+			}
+		}
+		else
+		{
+			mActiveList.Remove(dc);
+			NGUITools.DestroyImmediate(dc.gameObject);
+		}
+	}
+
+	public static void MoveToScene(Scene scene)
+	{
+		foreach (UIDrawCall active in activeList)
+		{
+			SceneManager.MoveGameObjectToScene(active.gameObject, scene);
+		}
+		foreach (UIDrawCall inactive in inactiveList)
+		{
+			SceneManager.MoveGameObjectToScene(inactive.gameObject, scene);
+		}
 	}
 }

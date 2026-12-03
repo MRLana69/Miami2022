@@ -18,31 +18,152 @@ public class UITextList : MonoBehaviour
 		public string[] lines;
 	}
 
-	public Style style;
-
 	public UILabel textLabel;
 
-	public float maxWidth;
+	public UIProgressBar scrollBar;
 
-	public float maxHeight;
+	public Style style;
 
-	public int maxEntries = 50;
-
-	public bool supportScrollWheel = true;
+	public int paragraphHistory = 100;
 
 	protected char[] mSeparator = new char[1] { '\n' };
 
-	protected List<Paragraph> mParagraphs = new List<Paragraph>();
-
 	protected float mScroll;
-
-	protected bool mSelected;
 
 	protected int mTotalLines;
 
+	protected int mLastWidth;
+
+	protected int mLastHeight;
+
+	private BetterList<Paragraph> mParagraphs;
+
+	private static Dictionary<string, BetterList<Paragraph>> mHistory = new Dictionary<string, BetterList<Paragraph>>();
+
+	protected BetterList<Paragraph> paragraphs
+	{
+		get
+		{
+			if (mParagraphs == null && !mHistory.TryGetValue(base.name, out mParagraphs))
+			{
+				mParagraphs = new BetterList<Paragraph>();
+				mHistory.Add(base.name, mParagraphs);
+			}
+			return mParagraphs;
+		}
+	}
+
+	public bool isValid
+	{
+		get
+		{
+			return textLabel != null && textLabel.ambigiousFont != null;
+		}
+	}
+
+	public float scrollValue
+	{
+		get
+		{
+			return mScroll;
+		}
+		set
+		{
+			value = Mathf.Clamp01(value);
+			if (isValid && mScroll != value)
+			{
+				if (scrollBar != null)
+				{
+					scrollBar.value = value;
+					return;
+				}
+				mScroll = value;
+				UpdateVisibleText();
+			}
+		}
+	}
+
+	protected float lineHeight
+	{
+		get
+		{
+			return (!(textLabel != null)) ? 20f : ((float)textLabel.fontSize + textLabel.effectiveSpacingY);
+		}
+	}
+
+	protected int scrollHeight
+	{
+		get
+		{
+			if (!isValid)
+			{
+				return 0;
+			}
+			int num = Mathf.FloorToInt((float)textLabel.height / lineHeight);
+			return Mathf.Max(0, mTotalLines - num);
+		}
+	}
+
 	public void Clear()
 	{
-		mParagraphs.Clear();
+		paragraphs.Clear();
+		UpdateVisibleText();
+	}
+
+	private void Start()
+	{
+		if (textLabel == null)
+		{
+			textLabel = GetComponentInChildren<UILabel>();
+		}
+		if (scrollBar != null)
+		{
+			EventDelegate.Add(scrollBar.onChange, OnScrollBar);
+		}
+		textLabel.overflowMethod = UILabel.Overflow.ClampContent;
+		if (style == Style.Chat)
+		{
+			textLabel.pivot = UIWidget.Pivot.BottomLeft;
+			scrollValue = 1f;
+		}
+		else
+		{
+			textLabel.pivot = UIWidget.Pivot.TopLeft;
+			scrollValue = 0f;
+		}
+	}
+
+	private void Update()
+	{
+		if (isValid && (textLabel.width != mLastWidth || textLabel.height != mLastHeight))
+		{
+			Rebuild();
+		}
+	}
+
+	public void OnScroll(float val)
+	{
+		int num = scrollHeight;
+		if (num != 0)
+		{
+			val *= lineHeight;
+			scrollValue = mScroll - val / (float)num;
+		}
+	}
+
+	public void OnDrag(Vector2 delta)
+	{
+		int num = scrollHeight;
+		if (num != 0)
+		{
+			float num2 = delta.y / lineHeight;
+			scrollValue = mScroll + num2 / (float)num;
+		}
+	}
+
+	private void OnScrollBar()
+	{
+		mScroll = UIProgressBar.current.value;
 		UpdateVisibleText();
 	}
 
@@ -54,7 +175,7 @@ public class UITextList : MonoBehaviour
 	protected void Add(string text, bool updateVisible)
 	{
 		Paragraph paragraph = null;
-		if (mParagraphs.Count < maxEntries)
+		if (paragraphs.size < paragraphHistory)
 		{
 			paragraph = new Paragraph();
 		}
@@ -65,114 +186,92 @@ public class UITextList : MonoBehaviour
 		}
 		paragraph.text = text;
 		mParagraphs.Add(paragraph);
-		if (textLabel != null && textLabel.font != null)
-		{
-			paragraph.lines = textLabel.font.WrapText(paragraph.text, maxWidth / textLabel.transform.localScale.y, textLabel.maxLineCount, textLabel.supportEncoding, textLabel.symbolStyle).Split(mSeparator);
-			mTotalLines = 0;
-			int i = 0;
-			for (int count = mParagraphs.Count; i < count; i++)
-			{
-				mTotalLines += mParagraphs[i].lines.Length;
-			}
-		}
-		if (updateVisible)
-		{
-			UpdateVisibleText();
-		}
+		Rebuild();
 	}
 
-	private void Awake()
+	protected void Rebuild()
 	{
-		if (textLabel == null)
+		if (!isValid)
 		{
-			textLabel = GetComponentInChildren<UILabel>();
+			return;
 		}
-		if (textLabel != null)
+		mLastWidth = textLabel.width;
+		mLastHeight = textLabel.height;
+		textLabel.UpdateNGUIText();
+		NGUIText.rectHeight = 1000000;
+		NGUIText.regionHeight = 1000000;
+		mTotalLines = 0;
+		for (int i = 0; i < paragraphs.size; i++)
 		{
-			textLabel.lineWidth = 0;
+			Paragraph paragraph = mParagraphs.buffer[i];
+			string finalText;
+			NGUIText.WrapText(paragraph.text, out finalText, false, true);
+			paragraph.lines = finalText.Split('\n');
+			mTotalLines += paragraph.lines.Length;
 		}
-		Collider collider = base.GetComponent<Collider>();
-		if (collider != null)
+		mTotalLines = 0;
+		int j = 0;
+		for (int size = mParagraphs.size; j < size; j++)
 		{
-			if (maxHeight <= 0f)
+			mTotalLines += mParagraphs.buffer[j].lines.Length;
+		}
+		if (scrollBar != null)
+		{
+			UIScrollBar uIScrollBar = scrollBar as UIScrollBar;
+			if (uIScrollBar != null)
 			{
-				maxHeight = collider.bounds.size.y / base.transform.lossyScale.y;
-			}
-			if (maxWidth <= 0f)
-			{
-				maxWidth = collider.bounds.size.x / base.transform.lossyScale.x;
+				uIScrollBar.barSize = ((mTotalLines != 0) ? (1f - (float)scrollHeight / (float)mTotalLines) : 1f);
 			}
 		}
-	}
-
-	private void OnSelect(bool selected)
-	{
-		mSelected = selected;
+		UpdateVisibleText();
 	}
 
 	protected void UpdateVisibleText()
 	{
-		if (!(textLabel != null))
+		if (!isValid)
 		{
 			return;
 		}
-		UIFont font = textLabel.font;
-		if (!(font != null))
+		if (mTotalLines == 0)
 		{
+			textLabel.text = string.Empty;
 			return;
 		}
-		int num = 0;
-		int num2 = ((!(maxHeight > 0f)) ? 100000 : Mathf.FloorToInt(maxHeight / textLabel.cachedTransform.localScale.y));
-		int num3 = Mathf.RoundToInt(mScroll);
-		if (num2 + num3 > mTotalLines)
+		int num = Mathf.FloorToInt((float)textLabel.height / lineHeight);
+		int num2 = Mathf.Max(0, mTotalLines - num);
+		int num3 = Mathf.RoundToInt(mScroll * (float)num2);
+		if (num3 < 0)
 		{
-			num3 = Mathf.Max(0, mTotalLines - num2);
-			mScroll = num3;
-		}
-		if (style == Style.Chat)
-		{
-			num3 = Mathf.Max(0, mTotalLines - num2 - num3);
+			num3 = 0;
 		}
 		StringBuilder stringBuilder = new StringBuilder();
-		int i = 0;
-		for (int count = mParagraphs.Count; i < count; i++)
+		int num4 = 0;
+		int size = paragraphs.size;
+		while (num > 0 && num4 < size)
 		{
-			Paragraph paragraph = mParagraphs[i];
-			int j = 0;
-			for (int num4 = paragraph.lines.Length; j < num4; j++)
+			Paragraph paragraph = mParagraphs.buffer[num4];
+			int num5 = 0;
+			int num6 = paragraph.lines.Length;
+			while (num > 0 && num5 < num6)
 			{
-				string value = paragraph.lines[j];
+				string value = paragraph.lines[num5];
 				if (num3 > 0)
 				{
 					num3--;
-					continue;
 				}
-				if (stringBuilder.Length > 0)
+				else
 				{
-					stringBuilder.Append("\n");
+					if (stringBuilder.Length > 0)
+					{
+						stringBuilder.Append("\n");
+					}
+					stringBuilder.Append(value);
+					num--;
 				}
-				stringBuilder.Append(value);
-				num++;
-				if (num >= num2)
-				{
-					break;
-				}
+				num5++;
 			}
-			if (num >= num2)
-			{
-				break;
-			}
+			num4++;
 		}
 		textLabel.text = stringBuilder.ToString();
-	}
-
-	private void OnScroll(float val)
-	{
-		if (mSelected && supportScrollWheel)
-		{
-			val *= ((style != Style.Chat) ? (-10f) : 10f);
-			mScroll = Mathf.Max(0f, mScroll + val);
-			UpdateVisibleText();
-		}
 	}
 }

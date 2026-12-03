@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 [AddComponentMenu("NGUI/Interaction/Button Offset")]
@@ -11,22 +12,31 @@ public class UIButtonOffset : MonoBehaviour
 
 	public float duration = 0.2f;
 
+	[NonSerialized]
 	private Vector3 mPos;
 
-	private bool mInitDone;
-
+	[NonSerialized]
 	private bool mStarted;
 
-	private bool mHighlighted;
+	[NonSerialized]
+	private bool mPressed;
 
 	private void Start()
 	{
-		mStarted = true;
+		if (!mStarted)
+		{
+			mStarted = true;
+			if (tweenTarget == null)
+			{
+				tweenTarget = base.transform;
+			}
+			mPos = tweenTarget.localPosition;
+		}
 	}
 
 	private void OnEnable()
 	{
-		if (mStarted && mHighlighted)
+		if (mStarted)
 		{
 			OnHover(UICamera.IsHighlighted(base.gameObject));
 		}
@@ -34,34 +44,25 @@ public class UIButtonOffset : MonoBehaviour
 
 	private void OnDisable()
 	{
-		if (tweenTarget != null)
+		if (mStarted && tweenTarget != null)
 		{
 			TweenPosition component = tweenTarget.GetComponent<TweenPosition>();
 			if (component != null)
 			{
-				component.position = mPos;
+				component.value = mPos;
 				component.enabled = false;
 			}
 		}
 	}
 
-	private void Init()
-	{
-		mInitDone = true;
-		if (tweenTarget == null)
-		{
-			tweenTarget = base.transform;
-		}
-		mPos = tweenTarget.localPosition;
-	}
-
 	private void OnPress(bool isPressed)
 	{
+		mPressed = isPressed;
 		if (base.enabled)
 		{
-			if (!mInitDone)
+			if (!mStarted)
 			{
-				Init();
+				Start();
 			}
 			TweenPosition.Begin(tweenTarget.gameObject, duration, isPressed ? (mPos + pressed) : ((!UICamera.IsHighlighted(base.gameObject)) ? mPos : (mPos + hover))).method = UITweener.Method.EaseInOut;
 		}
@@ -71,12 +72,35 @@ public class UIButtonOffset : MonoBehaviour
 	{
 		if (base.enabled)
 		{
-			if (!mInitDone)
+			if (!mStarted)
 			{
-				Init();
+				Start();
 			}
 			TweenPosition.Begin(tweenTarget.gameObject, duration, (!isOver) ? mPos : (mPos + hover)).method = UITweener.Method.EaseInOut;
-			mHighlighted = isOver;
+		}
+	}
+
+	private void OnDragOver()
+	{
+		if (mPressed)
+		{
+			TweenPosition.Begin(tweenTarget.gameObject, duration, mPos + hover).method = UITweener.Method.EaseInOut;
+		}
+	}
+
+	private void OnDragOut()
+	{
+		if (mPressed)
+		{
+			TweenPosition.Begin(tweenTarget.gameObject, duration, mPos).method = UITweener.Method.EaseInOut;
+		}
+	}
+
+	private void OnSelect(bool isSelected)
+	{
+		if (base.enabled && (!isSelected || UICamera.currentScheme == UICamera.ControlScheme.Controller))
+		{
+			OnHover(isSelected);
 		}
 	}
 }

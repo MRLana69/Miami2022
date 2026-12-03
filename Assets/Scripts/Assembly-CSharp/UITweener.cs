@@ -1,8 +1,9 @@
 using System;
+using System.Collections.Generic;
 using AnimationOrTween;
 using UnityEngine;
 
-public abstract class UITweener : IgnoreTimeScale
+public abstract class UITweener : MonoBehaviour
 {
 	public enum Method
 	{
@@ -21,44 +22,71 @@ public abstract class UITweener : IgnoreTimeScale
 		PingPong = 2
 	}
 
-	public delegate void OnFinished(UITweener tween);
+	public static UITweener current;
 
-	public OnFinished onFinished;
-
+	[HideInInspector]
 	public Method method;
 
+	[HideInInspector]
 	public Style style;
 
+	[HideInInspector]
+	public AnimationCurve animationCurve = new AnimationCurve(new Keyframe(0f, 0f, 0f, 1f), new Keyframe(1f, 1f, 1f, 0f));
+
+	[HideInInspector]
 	public bool ignoreTimeScale = true;
 
+	[HideInInspector]
 	public float delay;
 
+	[HideInInspector]
 	public float duration = 1f;
 
+	[HideInInspector]
 	public bool steeperCurves;
 
+	[HideInInspector]
 	public int tweenGroup;
 
+	[Tooltip("By default, Update() will be used for tweening. Setting this to 'true' will make the tween happen in FixedUpdate() insted.")]
+	public bool useFixedUpdate;
+
+	[HideInInspector]
+	public List<EventDelegate> onFinished = new List<EventDelegate>();
+
+	[HideInInspector]
 	public GameObject eventReceiver;
 
+	[HideInInspector]
 	public string callWhenFinished;
+
+	[NonSerialized]
+	public float timeScale = 1f;
+
+	private bool mStarted;
 
 	private float mStartTime;
 
 	private float mDuration;
 
-	private float mAmountPerDelta = 1f;
+	private float mAmountPerDelta = 1000f;
 
 	private float mFactor;
+
+	private List<EventDelegate> mTemp;
 
 	public float amountPerDelta
 	{
 		get
 		{
+			if (duration == 0f)
+			{
+				return 1000f;
+			}
 			if (mDuration != duration)
 			{
 				mDuration = duration;
-				mAmountPerDelta = Mathf.Abs((!(duration > 0f)) ? 1000f : (1f / duration));
+				mAmountPerDelta = Mathf.Abs(1f / duration) * Mathf.Sign(mAmountPerDelta);
 			}
 			return mAmountPerDelta;
 		}
@@ -70,36 +98,67 @@ public abstract class UITweener : IgnoreTimeScale
 		{
 			return mFactor;
 		}
+		set
+		{
+			mFactor = Mathf.Clamp01(value);
+		}
 	}
 
 	public Direction direction
 	{
 		get
 		{
-			return (!(mAmountPerDelta < 0f)) ? Direction.Forward : Direction.Reverse;
+			return (!(amountPerDelta < 0f)) ? Direction.Forward : Direction.Reverse;
 		}
 	}
 
-	protected override void OnEnable()
+	private void Reset()
 	{
-		base.OnEnable();
-		mStartTime = Time.realtimeSinceStartup + delay;
+		if (!mStarted)
+		{
+			SetStartToCurrentValue();
+			SetEndToCurrentValue();
+		}
 	}
 
-	private void Start()
+	protected virtual void Start()
 	{
-		mStartTime = Time.realtimeSinceStartup + delay;
-		Update();
+		mDuration = duration;
+		mAmountPerDelta = ((!(duration > 0f)) ? 1000f : Mathf.Abs(1f / duration));
+		DoUpdate();
 	}
 
-	private void Update()
+	protected void Update()
 	{
-		float num = ((!ignoreTimeScale) ? Time.deltaTime : UpdateRealTimeDelta());
-		if (Time.realtimeSinceStartup < mStartTime)
+		if (!useFixedUpdate)
+		{
+			DoUpdate();
+		}
+	}
+
+	protected void FixedUpdate()
+	{
+		if (useFixedUpdate)
+		{
+			DoUpdate();
+		}
+	}
+
+	protected void DoUpdate()
+	{
+		float num = ((!ignoreTimeScale || useFixedUpdate) ? Time.deltaTime : Time.unscaledDeltaTime);
+		float num2 = ((!ignoreTimeScale || useFixedUpdate) ? Time.time : Time.unscaledTime);
+		if (!mStarted)
+		{
+			num = 0f;
+			mStarted = true;
+			mStartTime = num2 + delay;
+		}
+		if (num2 < mStartTime)
 		{
 			return;
 		}
-		mFactor += amountPerDelta * num;
+		mFactor += mAmountPerDelta * num * timeScale;
 		if (style == Style.Loop)
 		{
 			if (mFactor > 1f)
@@ -121,27 +180,86 @@ public abstract class UITweener : IgnoreTimeScale
 				mAmountPerDelta = 0f - mAmountPerDelta;
 			}
 		}
-		if (style == Style.Once && (mFactor > 1f || mFactor < 0f))
+		if (style == Style.Once && (duration == 0f || mFactor > 1f || mFactor < 0f))
 		{
-			mFactor = Mathf.Clamp01(mFactor);
-			Sample(mFactor, true);
+			if (duration == 0f)
+			{
+				OnUpdate((!(mAmountPerDelta > 0f)) ? 0f : 1f, true);
+			}
+			else
+			{
+				mFactor = Mathf.Clamp01(mFactor);
+				Sample(mFactor, true);
+			}
+			base.enabled = false;
+			if (!(current != this))
+			{
+				return;
+			}
+			UITweener uITweener = current;
+			current = this;
 			if (onFinished != null)
 			{
-				onFinished(this);
+				mTemp = onFinished;
+				onFinished = new List<EventDelegate>();
+				EventDelegate.Execute(mTemp);
+				for (int i = 0; i < mTemp.Count; i++)
+				{
+					EventDelegate eventDelegate = mTemp[i];
+					if (eventDelegate != null && !eventDelegate.oneShot)
+					{
+						EventDelegate.Add(onFinished, eventDelegate, eventDelegate.oneShot);
+					}
+				}
+				mTemp = null;
 			}
 			if (eventReceiver != null && !string.IsNullOrEmpty(callWhenFinished))
 			{
 				eventReceiver.SendMessage(callWhenFinished, this, SendMessageOptions.DontRequireReceiver);
 			}
-			if ((mFactor == 1f && mAmountPerDelta > 0f) || (mFactor == 0f && mAmountPerDelta < 0f))
-			{
-				base.enabled = false;
-			}
+			current = uITweener;
 		}
 		else
 		{
 			Sample(mFactor, false);
 		}
+	}
+
+	public void SetOnFinished(EventDelegate.Callback del)
+	{
+		EventDelegate.Set(onFinished, del);
+	}
+
+	public void SetOnFinished(EventDelegate del)
+	{
+		EventDelegate.Set(onFinished, del);
+	}
+
+	public void AddOnFinished(EventDelegate.Callback del)
+	{
+		EventDelegate.Add(onFinished, del);
+	}
+
+	public void AddOnFinished(EventDelegate del)
+	{
+		EventDelegate.Add(onFinished, del);
+	}
+
+	public void RemoveOnFinished(EventDelegate del)
+	{
+		if (onFinished != null)
+		{
+			onFinished.Remove(del);
+		}
+		if (mTemp != null)
+		{
+			mTemp.Remove(del);
+		}
+	}
+
+	private void OnDisable()
+	{
+		mStarted = false;
 	}
 
 	public void Sample(float factor, bool isFinished)
@@ -184,7 +302,7 @@ public abstract class UITweener : IgnoreTimeScale
 		{
 			num = 1f - BounceLogic(1f - num);
 		}
-		OnUpdate(num, isFinished);
+		OnUpdate((animationCurve == null) ? num : animationCurve.Evaluate(num), isFinished);
 	}
 
 	private float BounceLogic(float val)
@@ -193,19 +311,43 @@ public abstract class UITweener : IgnoreTimeScale
 		return val;
 	}
 
-	public void Play(bool forward)
+	[Obsolete("Use PlayForward() instead")]
+	public void Play()
+	{
+		Play(true);
+	}
+
+	[ContextMenu("PlayForward")]
+	public void PlayForward()
+	{
+		Play(true);
+	}
+
+	[ContextMenu("PlayReverse")]
+	public void PlayReverse()
+	{
+		Play(false);
+	}
+
+	public virtual void Play(bool forward)
 	{
 		mAmountPerDelta = Mathf.Abs(amountPerDelta);
 		if (!forward)
 		{
 			mAmountPerDelta = 0f - mAmountPerDelta;
 		}
-		base.enabled = true;
+		if (!base.enabled)
+		{
+			base.enabled = true;
+			mStarted = false;
+		}
+		DoUpdate();
 	}
 
-	public void Reset()
+	public void ResetToBeginning()
 	{
-		mFactor = ((!(mAmountPerDelta < 0f)) ? 0f : 1f);
+		mStarted = false;
+		mFactor = ((!(amountPerDelta < 0f)) ? 0f : 1f);
 		Sample(mFactor, false);
 	}
 
@@ -224,26 +366,57 @@ public abstract class UITweener : IgnoreTimeScale
 
 	protected abstract void OnUpdate(float factor, bool isFinished);
 
-	public static T Begin<T>(GameObject go, float duration) where T : UITweener
+	public static T Begin<T>(GameObject go, float duration, float delay = 0f) where T : UITweener
 	{
 		T val = go.GetComponent<T>();
+		if (val != null && val.tweenGroup != 0)
+		{
+			val = (T)null;
+			T[] components = go.GetComponents<T>();
+			int i = 0;
+			for (int num = components.Length; i < num; i++)
+			{
+				val = components[i];
+				if (val != null && val.tweenGroup == 0)
+				{
+					break;
+				}
+				val = (T)null;
+			}
+		}
 		if (val == null)
 		{
 			val = go.AddComponent<T>();
+			if (val == null)
+			{
+				Debug.LogError(string.Concat("Unable to add ", typeof(T), " to ", NGUITools.GetHierarchy(go)), go);
+				return (T)null;
+			}
 		}
-		val.duration = duration;
+		val.mStarted = false;
 		val.mFactor = 0f;
-		val.mAmountPerDelta = Mathf.Abs(val.mAmountPerDelta);
+		val.duration = duration;
+		val.mDuration = duration;
+		val.delay = delay;
+		val.mAmountPerDelta = ((!(duration > 0f)) ? 1000f : Mathf.Abs(1f / duration));
 		val.style = Style.Once;
+		val.animationCurve = new AnimationCurve(new Keyframe(0f, 0f, 0f, 1f), new Keyframe(1f, 1f, 1f, 0f));
 		val.eventReceiver = null;
 		val.callWhenFinished = null;
-		val.onFinished = null;
-		val.enabled = true;
-		if (duration <= 0f)
+		val.onFinished.Clear();
+		if (val.mTemp != null)
 		{
-			val.Sample(1f, true);
-			val.enabled = false;
+			val.mTemp.Clear();
 		}
+		val.enabled = true;
 		return val;
+	}
+
+	public virtual void SetStartToCurrentValue()
+	{
+	}
+
+	public virtual void SetEndToCurrentValue()
+	{
 	}
 }

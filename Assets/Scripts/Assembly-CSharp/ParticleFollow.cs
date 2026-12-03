@@ -6,22 +6,34 @@ public class ParticleFollow : MonoBehaviour
 
 	public float TweenTime;
 
-	private float tweenVelocity;
-
-	private Vector3 baseRotation;
-
-	private float tweenRotVelocity;
-
 	public float SineOffset;
 
 	public float SineSpeed;
 
 	public float RotationTweenTime;
 
+	private float tweenVelocity;
+
+	private Vector3 baseRotation;
+
+	private float tweenRotVelocity;
+
 	private void Awake()
 	{
 		baseRotation = base.transform.localEulerAngles;
-		base.gameObject.SetActiveRecursively(false);
+		base.gameObject.SetActive(false);
+	}
+
+	private void OnEnable()
+	{
+		tweenVelocity = 0f;
+		tweenRotVelocity = 0f;
+	}
+
+	private void OnDisable()
+	{
+		tweenVelocity = 0f;
+		tweenRotVelocity = 0f;
 	}
 
 	private void LateUpdate()
@@ -32,6 +44,11 @@ public class ParticleFollow : MonoBehaviour
 		if (!float.IsNaN(num))
 		{
 			position.x = num;
+		}
+		else
+		{
+			tweenVelocity = 0f;
+			tweenRotVelocity = 0f;
 		}
 		base.transform.position = position;
 		Vector3 localEulerAngles = baseRotation;

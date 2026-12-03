@@ -1,8 +1,8 @@
 using UnityEngine;
 
+[ExecuteInEditMode]
 [RequireComponent(typeof(Camera))]
 [AddComponentMenu("NGUI/UI/Viewport Camera")]
-[ExecuteInEditMode]
 public class UIViewport : MonoBehaviour
 {
 	public Camera sourceCamera;
@@ -17,7 +17,7 @@ public class UIViewport : MonoBehaviour
 
 	private void Start()
 	{
-		mCam = base.GetComponent<Camera>();
+		mCam = GetComponent<Camera>();
 		if (sourceCamera == null)
 		{
 			sourceCamera = Camera.main;
@@ -26,7 +26,11 @@ public class UIViewport : MonoBehaviour
 
 	private void LateUpdate()
 	{
-		if (topLeft != null && bottomRight != null)
+		if (!(topLeft != null) || !(bottomRight != null))
+		{
+			return;
+		}
+		if (topLeft.gameObject.activeInHierarchy)
 		{
 			Vector3 vector = sourceCamera.WorldToScreenPoint(topLeft.position);
 			Vector3 vector2 = sourceCamera.WorldToScreenPoint(bottomRight.position);
@@ -40,6 +44,11 @@ public class UIViewport : MonoBehaviour
 			{
 				mCam.orthographicSize = num;
 			}
+			mCam.enabled = true;
+		}
+		else
+		{
+			mCam.enabled = false;
 		}
 	}
 }

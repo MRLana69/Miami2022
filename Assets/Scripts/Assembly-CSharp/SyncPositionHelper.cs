@@ -14,7 +14,7 @@ public class SyncPositionHelper : MonoBehaviour
 	{
 		if (fromObject == null || toObject == null)
 		{
-			Debug.LogError("SyncPositionHelper: Both from and to must be set. Disabling self", this);
+			SDebug.LogError("SyncPositionHelper: Both from and to must be set. Disabling self " + base.gameObject.name, this);
 			base.enabled = false;
 		}
 		else

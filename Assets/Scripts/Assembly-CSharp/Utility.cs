@@ -26,6 +26,11 @@ public static class Utility
 		return num;
 	}
 
+	public static string NumberToStringFormat(int numberToFormat)
+	{
+		return string.Format("{0:#,##0.##}", numberToFormat);
+	}
+
 	public static int CompareVersions(string leftVersion, string rightVersion)
 	{
 		string[] array = leftVersion.Split('.');

@@ -1,6 +1,6 @@
 using UnityEngine;
 
-[AddComponentMenu("NGUI/Interaction/Button Message")]
+[AddComponentMenu("NGUI/Interaction/Button Message (Legacy)")]
 public class UIButtonMessage : MonoBehaviour
 {
 	public enum Trigger
@@ -23,8 +23,6 @@ public class UIButtonMessage : MonoBehaviour
 
 	private bool mStarted;
 
-	private bool mHighlighted;
-
 	private void Start()
 	{
 		mStarted = true;
@@ -32,7 +30,7 @@ public class UIButtonMessage : MonoBehaviour
 
 	private void OnEnable()
 	{
-		if (mStarted && mHighlighted)
+		if (mStarted)
 		{
 			OnHover(UICamera.IsHighlighted(base.gameObject));
 		}
@@ -40,13 +38,9 @@ public class UIButtonMessage : MonoBehaviour
 
 	private void OnHover(bool isOver)
 	{
-		if (base.enabled)
+		if (base.enabled && ((isOver && trigger == Trigger.OnMouseOver) || (!isOver && trigger == Trigger.OnMouseOut)))
 		{
-			if ((isOver && trigger == Trigger.OnMouseOver) || (!isOver && trigger == Trigger.OnMouseOut))
-			{
-				Send();
-			}
-			mHighlighted = isOver;
+			Send();
 		}
 	}
 
@@ -55,6 +49,14 @@ public class UIButtonMessage : MonoBehaviour
 		if (base.enabled && ((isPressed && trigger == Trigger.OnPress) || (!isPressed && trigger == Trigger.OnRelease)))
 		{
 			Send();
+		}
+	}
+
+	private void OnSelect(bool isSelected)
+	{
+		if (base.enabled && (!isSelected || UICamera.currentScheme == UICamera.ControlScheme.Controller))
+		{
+			OnHover(isSelected);
 		}
 	}
 

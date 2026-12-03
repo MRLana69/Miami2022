@@ -93,7 +93,7 @@ public class DynamicBgMusic : MonoBehaviour
 				float nowValue = Mathf.Lerp(startFade, targetVolume, counter);
 				audioSources[audioSourceID].volume = nowValue;
 				counter += Time.deltaTime * fadeSpeed;
-				yield return 0;
+				yield return null;
 			}
 			audioSources[audioSourceID].volume = targetVolume;
 			yield return new WaitForSeconds(Random.Range(minPlayingTime, maxPlayingTime));
@@ -106,7 +106,7 @@ public class DynamicBgMusic : MonoBehaviour
 				float nowValue = Mathf.Lerp(startFade, targetVolume, counter);
 				audioSources[audioSourceID].volume = nowValue;
 				counter += Time.deltaTime * fadeSpeed;
-				yield return 0;
+				yield return null;
 			}
 			audioSources[audioSourceID].volume = targetVolume;
 			yield return new WaitForSeconds(Random.Range(minPauseTime, maxPauseTime));

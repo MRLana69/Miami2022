@@ -1,4 +1,9 @@
+using System;
 using System.Collections.Generic;
+using SYBO.Subway;
+using SYBO.Subway.Characters;
+using SYBO.Subway.StateSystem;
+using SYBO.Subway.StateSystem.States;
 using UnityEngine;
 
 public class CharacterAudio : MonoBehaviour
@@ -7,7 +12,7 @@ public class CharacterAudio : MonoBehaviour
 	private AudioClipInfo DodgeLeft;
 
 	[SerializeField]
-	public AudioClipInfo DodgeRight;
+	private AudioClipInfo TeleboardDodgeLeft;
 
 	[SerializeField]
 	private AudioClipInfo H_Left;
@@ -24,40 +29,104 @@ public class CharacterAudio : MonoBehaviour
 	[SerializeField]
 	private AudioClipInfo StumbleSideSound;
 
-	private Game game;
+	[SerializeField]
+	private AudioClipInfo PowerupSound;
+
+	[SerializeField]
+	private AudioClipInfo PowerdownSound;
+
+	[SerializeField]
+	private AudioClipInfo[] TurboHeadstartSound;
+
+	[SerializeField]
+	private AudioClipInfo[] ScooreBoosterSound;
+
+	[SerializeField]
+	public AudioClipInfo DodgeRight;
+
+	[SerializeField]
+	public AudioClipInfo TeleboardDodgeRight;
+
+	private Hoverboard hoverboard;
 
 	private Character character;
+
+	private AudioStateLoop audioStateLoop;
+
+	private Game game;
 
 	private Dictionary<Character.StumbleType, AudioClipInfo> stumbleClips;
 
 	public void Awake()
 	{
-		game = Game.Instance;
+		hoverboard = Hoverboard.Instance;
 		character = GetComponent<Character>();
 		character.OnChangeTrack += HandleOnChangeTrack;
 		character.OnStumble += HandleOnStumble;
 		stumbleClips = new Dictionary<Character.StumbleType, AudioClipInfo>();
-		stumbleClips.Add(Character.StumbleType.NORMAL, StumbleSound);
-		stumbleClips.Add(Character.StumbleType.BUSH, StumbleBushSound);
-		stumbleClips.Add(Character.StumbleType.SIDE, StumbleSideSound);
+		stumbleClips.Add(Character.StumbleType.Normal, StumbleSound);
+		stumbleClips.Add(Character.StumbleType.Bush, StumbleBushSound);
+		stumbleClips.Add(Character.StumbleType.Side, StumbleSideSound);
+		game = Game.Instance;
+		game.OnTurboHeadstartInput += HandleOnTurboHeadstartInput;
+		JetpackState state = GameStateMachine.Instance.GetState<JetpackState>(4);
+		state.OnStart = (Action)Delegate.Combine(state.OnStart, new Action(JetpackOnStart));
+		state.OnStop = (Action)Delegate.Combine(state.OnStop, new Action(JetpackOnStop));
+		HeadstartState state2 = GameStateMachine.Instance.GetState<HeadstartState>(3);
+		state2.OnStart = (Action)Delegate.Combine(state2.OnStart, new Action(JetpackOnStart));
+		state2.OnStop = (Action)Delegate.Combine(state2.OnStop, new Action(JetpackOnStop));
+		PogostickState state3 = GameStateMachine.Instance.GetState<PogostickState>(5);
+		state3.OnStart = (Action)Delegate.Combine(state3.OnStart, new Action(JetpackOnStart));
+		state3.OnStop = (Action)Delegate.Combine(state3.OnStop, new Action(PogostickStop));
+		audioStateLoop = Utils.FindObject<AudioStateLoop>();
+		SlideinPowerupHelper.OnScoreBoostActivated += HandleOnScoreBoostActivated;
+	}
+
+	private void HandleOnScoreBoostActivated(int scoreboosterTier)
+	{
+		AudioClipInfo audioClip = ScooreBoosterSound[scoreboosterTier - 1];
+		So.Instance.playSound(audioClip);
+	}
+
+	private void HandleOnTurboHeadstartInput(int version)
+	{
+		AudioClipInfo audioClipInfo = TurboHeadstartSound[version];
+		if (audioClipInfo != null)
+		{
+			So.Instance.playSound(audioClipInfo);
+		}
 	}
 
 	private void HandleOnChangeTrack(Character.OnChangeTrackDirection direction)
 	{
-		if (direction == Character.OnChangeTrackDirection.LEFT)
+		if (direction == Character.OnChangeTrackDirection.Left)
 		{
-			if (game.Modifiers.IsActive(game.Modifiers.Hoverboard))
+			if (hoverboard.isActive)
 			{
-				So.Instance.playSound(H_Left);
+				if (hoverboard.IsTeleporter && !game.IsInPogostickMode && !game.IsInJetpackMode)
+				{
+					So.Instance.playSound(TeleboardDodgeLeft);
+				}
+				else
+				{
+					So.Instance.playSound(H_Left);
+				}
 			}
 			else
 			{
 				So.Instance.playSound(DodgeLeft);
 			}
 		}
-		else if (game.Modifiers.IsActive(game.Modifiers.Hoverboard))
+		else if (hoverboard.isActive)
 		{
-			So.Instance.playSound(H_Right);
+			if (hoverboard.IsTeleporter && !game.IsInPogostickMode && !game.IsInJetpackMode)
+			{
+				So.Instance.playSound(TeleboardDodgeRight);
+			}
+			else
+			{
+				So.Instance.playSound(H_Right);
+			}
 		}
 		else
 		{
@@ -65,8 +134,25 @@ public class CharacterAudio : MonoBehaviour
 		}
 	}
 
-	private void HandleOnStumble(Character.StumbleType stumbleType)
+	private void HandleOnStumble(Character.StumbleType stumbleType, Character.StumbleHorizontalHit horizontalHit, Character.StumbleVerticalHit verticalHit, string colliderName, bool safeStumble)
 	{
 		So.Instance.playSound(stumbleClips[stumbleType]);
+	}
+
+	private void JetpackOnStart()
+	{
+		So.Instance.playSound(PowerupSound);
+		audioStateLoop.ChangeLoop(AudioState.Jetpack);
+	}
+
+	private void JetpackOnStop()
+	{
+		audioStateLoop.ChangeLoop(AudioState.JetpackStop);
+		So.Instance.playSound(PowerdownSound);
+	}
+
+	private void PogostickStop()
+	{
+		JetpackOnStop();
 	}
 }

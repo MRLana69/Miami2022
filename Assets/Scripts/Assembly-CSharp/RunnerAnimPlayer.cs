@@ -1,3 +1,6 @@
+using SYBO.Subway;
+using UnityEngine;
+
 public class RunnerAnimPlayer : AnimationSoundPlayer
 {
 	private Game game;
@@ -56,8 +59,10 @@ public class RunnerAnimPlayer : AnimationSoundPlayer
 
 	public bool playPaintSound = true;
 
-	private void Awake()
+	public void Initialize()
 	{
+		TargetAnimation = base.gameObject.GetComponentInChildren<Animation>();
+		base.gameObject.GetComponentInChildren<AnimationEventBroadcaster>().SendPlayKeyframeAnimation += PlayKeyframeAnimation;
 		game = Game.Instance;
 		AudioClips.Add(new KeyFrameAudio
 		{
@@ -247,11 +252,13 @@ public class RunnerAnimPlayer : AnimationSoundPlayer
 		});
 		AudioClips.Add(new KeyFrameAudio
 		{
+			KeyFrame = 0,
 			clip = "dodgeLeft",
 			Audio = groundLeft
 		});
 		AudioClips.Add(new KeyFrameAudio
 		{
+			KeyFrame = 0,
 			clip = "dodgeRight",
 			Audio = groundRight
 		});
@@ -275,45 +282,53 @@ public class RunnerAnimPlayer : AnimationSoundPlayer
 		});
 		AudioClips.Add(new KeyFrameAudio
 		{
+			KeyFrame = 0,
 			clip = "jump",
 			Audio = jump,
 			Callback = PlayJumpSound
 		});
 		AudioClips.Add(new KeyFrameAudio
 		{
+			KeyFrame = 0,
 			clip = "jump_salto",
 			Audio = jump,
 			Callback = PlayJumpSound
 		});
 		AudioClips.Add(new KeyFrameAudio
 		{
+			KeyFrame = 0,
 			clip = "jump2",
 			Audio = jump,
 			Callback = PlayJumpSound
 		});
 		AudioClips.Add(new KeyFrameAudio
 		{
+			KeyFrame = 0,
 			clip = "jump3",
 			Audio = jump,
 			Callback = PlayJumpSound
 		});
 		AudioClips.Add(new KeyFrameAudio
 		{
+			KeyFrame = 0,
 			clip = "jump",
 			Audio = groundLeft
 		});
 		AudioClips.Add(new KeyFrameAudio
 		{
+			KeyFrame = 0,
 			clip = "jump_salto",
 			Audio = groundRight
 		});
 		AudioClips.Add(new KeyFrameAudio
 		{
+			KeyFrame = 0,
 			clip = "jump2",
 			Audio = groundLeft
 		});
 		AudioClips.Add(new KeyFrameAudio
 		{
+			KeyFrame = 0,
 			clip = "jump3",
 			Audio = groundLeft
 		});
@@ -325,27 +340,117 @@ public class RunnerAnimPlayer : AnimationSoundPlayer
 		});
 		AudioClips.Add(new KeyFrameAudio
 		{
-			KeyFrame = 1,
-			clip = "slide_roll2",
-			Audio = roll
-		});
-		AudioClips.Add(new KeyFrameAudio
-		{
+			KeyFrame = 0,
 			clip = "roll",
 			Audio = groundRight
 		});
 		AudioClips.Add(new KeyFrameAudio
 		{
-			clip = "slide_roll2",
-			Audio = groundRight
+			KeyFrame = 5,
+			clip = "idlePaint",
+			Audio = idlePaintSpray,
+			Callback = PlayIdlePaintSound
 		});
 		AudioClips.Add(new KeyFrameAudio
 		{
+			KeyFrame = 39,
+			clip = "idlePaint",
+			Audio = idlePaintShake,
+			Callback = PlayIdlePaintSound
+		});
+		AudioClips.Add(new KeyFrameAudio
+		{
+			KeyFrame = 114,
+			clip = "idlePaint",
+			Audio = idlePaintSprayHigh,
+			Callback = PlayIdlePaintSound
+		});
+		AudioClips.Add(new KeyFrameAudio
+		{
+			KeyFrame = 136,
+			clip = "idlePaint",
+			Audio = idlePaintSprayHigh,
+			Callback = PlayIdlePaintSound
+		});
+		AudioClips.Add(new KeyFrameAudio
+		{
+			KeyFrame = 165,
+			clip = "idlePaint",
+			Audio = idlePaintShake,
+			Callback = PlayIdlePaintSound
+		});
+		AudioClips.Add(new KeyFrameAudio
+		{
+			KeyFrame = 207,
+			clip = "idlePaint",
+			Audio = idlePaintSpray,
+			Callback = PlayIdlePaintSound
+		});
+		AudioClips.Add(new KeyFrameAudio
+		{
+			KeyFrame = 271,
+			clip = "idlePaint",
+			Audio = idlePaintSpray,
+			Callback = PlayIdlePaintSound
+		});
+		AudioClips.Add(new KeyFrameAudio
+		{
+			KeyFrame = 304,
+			clip = "idlePaint",
+			Audio = idlePaintSpray,
+			Callback = PlayIdlePaintSound
+		});
+		AudioClips.Add(new KeyFrameAudio
+		{
+			KeyFrame = 322,
+			clip = "idlePaint",
+			Audio = idlePaintShake,
+			Callback = PlayIdlePaintSound
+		});
+		AudioClips.Add(new KeyFrameAudio
+		{
+			KeyFrame = 518,
+			clip = "idlePaint",
+			Audio = idlePaintSpray,
+			Callback = PlayIdlePaintSound
+		});
+		AudioClips.Add(new KeyFrameAudio
+		{
+			KeyFrame = 13,
+			clip = "death_movingTrain",
+			Audio = deathMovingTrain
+		});
+		AudioClips.Add(new KeyFrameAudio
+		{
+			KeyFrame = 8,
+			clip = "death_lower",
+			Audio = deathBodyfall
+		});
+		AudioClips.Add(new KeyFrameAudio
+		{
+			KeyFrame = 11,
+			clip = "death_bounce",
+			Audio = deathBodyfall
+		});
+		AudioClips.Add(new KeyFrameAudio
+		{
+			KeyFrame = 2,
+			clip = "death_upper",
+			Audio = deathBodyfall
+		});
+	}
+
+	public void InitializeHoverboardClips()
+	{
+		AudioClips.Add(new KeyFrameAudio
+		{
+			KeyFrame = 0,
 			clip = "h_landing",
 			Audio = h_kick
 		});
 		AudioClips.Add(new KeyFrameAudio
 		{
+			KeyFrame = 0,
 			clip = "h_roll",
 			Audio = h_roll
 		});
@@ -567,6 +672,7 @@ public class RunnerAnimPlayer : AnimationSoundPlayer
 		});
 		AudioClips.Add(new KeyFrameAudio
 		{
+			KeyFrame = 0,
 			clip = "h_jump10_heel360",
 			Audio = h_miniKick
 		});
@@ -627,107 +733,20 @@ public class RunnerAnimPlayer : AnimationSoundPlayer
 		AudioClips.Add(new KeyFrameAudio
 		{
 			KeyFrame = 1,
-			clip = "landing_grind1",
+			clip = "h_Grind1_land",
 			Audio = h_landingGrind
 		});
 		AudioClips.Add(new KeyFrameAudio
 		{
 			KeyFrame = 1,
-			clip = "landing_grind2",
+			clip = "h_Grind2_land",
 			Audio = h_landingGrind
 		});
 		AudioClips.Add(new KeyFrameAudio
 		{
 			KeyFrame = 1,
-			clip = "landing_grind3",
+			clip = "h_Grind3_land",
 			Audio = h_landingGrind
-		});
-		AudioClips.Add(new KeyFrameAudio
-		{
-			KeyFrame = 1,
-			clip = "idlePaint",
-			Audio = idlePaintSpray,
-			Callback = PlayIdlePaintSound
-		});
-		AudioClips.Add(new KeyFrameAudio
-		{
-			KeyFrame = 28,
-			clip = "idlePaint",
-			Audio = idlePaintShake,
-			Callback = PlayIdlePaintSound
-		});
-		AudioClips.Add(new KeyFrameAudio
-		{
-			KeyFrame = 100,
-			clip = "idlePaint",
-			Audio = idlePaintShake,
-			Callback = PlayIdlePaintSound
-		});
-		AudioClips.Add(new KeyFrameAudio
-		{
-			KeyFrame = 150,
-			clip = "idlePaint",
-			Audio = idlePaintSprayHigh,
-			Callback = PlayIdlePaintSound
-		});
-		AudioClips.Add(new KeyFrameAudio
-		{
-			KeyFrame = 200,
-			clip = "idlePaint",
-			Audio = idlePaintSpray,
-			Callback = PlayIdlePaintSound
-		});
-		AudioClips.Add(new KeyFrameAudio
-		{
-			KeyFrame = 237,
-			clip = "idlePaint",
-			Audio = idlePaintSpray,
-			Callback = PlayIdlePaintSound
-		});
-		AudioClips.Add(new KeyFrameAudio
-		{
-			KeyFrame = 260,
-			clip = "idlePaint",
-			Audio = idlePaintShake,
-			Callback = PlayIdlePaintSound
-		});
-		AudioClips.Add(new KeyFrameAudio
-		{
-			KeyFrame = 310,
-			clip = "idlePaint",
-			Audio = idlePaintSpray,
-			Callback = PlayIdlePaintSound
-		});
-		AudioClips.Add(new KeyFrameAudio
-		{
-			KeyFrame = 350,
-			clip = "idlePaint",
-			Audio = idlePaintSpray,
-			Callback = PlayIdlePaintSound
-		});
-		AudioClips.Add(new KeyFrameAudio
-		{
-			KeyFrame = 13,
-			clip = "death_movingTrain",
-			Audio = deathMovingTrain
-		});
-		AudioClips.Add(new KeyFrameAudio
-		{
-			KeyFrame = 8,
-			clip = "death_lower",
-			Audio = deathBodyfall
-		});
-		AudioClips.Add(new KeyFrameAudio
-		{
-			KeyFrame = 11,
-			clip = "death_bounce",
-			Audio = deathBodyfall
-		});
-		AudioClips.Add(new KeyFrameAudio
-		{
-			KeyFrame = 2,
-			clip = "death_upper",
-			Audio = deathBodyfall
 		});
 	}
 
@@ -753,19 +772,6 @@ public class RunnerAnimPlayer : AnimationSoundPlayer
 		else
 		{
 			So.Instance.playSound(info.Audio);
-		}
-	}
-
-	public override void PlayKeyframeAnimation(int soundIndex)
-	{
-		KeyFrameAudio keyFrameAudio = AudioClips[soundIndex];
-		if (keyFrameAudio.Callback != null)
-		{
-			keyFrameAudio.Callback(keyFrameAudio);
-		}
-		else
-		{
-			So.Instance.playSound(AudioClips[soundIndex].Audio);
 		}
 	}
 }

@@ -20,7 +20,7 @@ public class Variable<T> where T : IComparable
 			this.value = value;
 			if (flag)
 			{
-				FireOnChange();
+				NotifyOnChange();
 			}
 		}
 	}
@@ -31,6 +31,11 @@ public class Variable<T> where T : IComparable
 	}
 
 	public void FireOnChange()
+	{
+		NotifyOnChange();
+	}
+
+	private void NotifyOnChange()
 	{
 		if (OnChange != null)
 		{

@@ -1,275 +1,159 @@
 using System;
 using UnityEngine;
 
-[AddComponentMenu("NGUI/Interaction/Slider")]
 [ExecuteInEditMode]
-public class UISlider : IgnoreTimeScale
+[AddComponentMenu("NGUI/Interaction/NGUI Slider")]
+public class UISlider : UIProgressBar
 {
-	public enum Direction
+	private enum Direction
 	{
 		Horizontal = 0,
-		Vertical = 1
+		Vertical = 1,
+		Upgraded = 2
 	}
 
-	public delegate void OnValueChange(float val);
-
-	public static UISlider current;
-
-	public Transform foreground;
-
-	public Transform thumb;
-
-	public Direction direction;
-
-	public Vector2 fullSize = Vector2.zero;
-
-	public GameObject eventReceiver;
-
-	public string functionName = "OnSliderChange";
-
-	public OnValueChange onValueChange;
-
-	public int numberOfSteps;
+	[HideInInspector]
+	[SerializeField]
+	private Transform foreground;
 
 	[HideInInspector]
 	[SerializeField]
 	private float rawValue = 1f;
 
-	private float mStepValue = 1f;
+	[HideInInspector]
+	[SerializeField]
+	private Direction direction = Direction.Upgraded;
 
-	private BoxCollider mCol;
+	[HideInInspector]
+	[SerializeField]
+	protected bool mInverted;
 
-	private Transform mTrans;
+	public bool isColliderEnabled
+	{
+		get
+		{
+			Collider component = GetComponent<Collider>();
+			if (component != null)
+			{
+				return component.enabled;
+			}
+			Collider2D component2 = GetComponent<Collider2D>();
+			return component2 != null && component2.enabled;
+		}
+	}
 
-	private Transform mFGTrans;
-
-	private UIWidget mFGWidget;
-
-	private UIFilledSprite mFGFilled;
-
-	private bool mInitDone;
-
+	[Obsolete("Use 'value' instead")]
 	public float sliderValue
 	{
 		get
 		{
-			return mStepValue;
+			return base.value;
 		}
 		set
 		{
-			Set(value, false);
+			base.value = value;
 		}
 	}
 
-	private void Init()
+	[Obsolete("Use 'fillDirection' instead")]
+	public bool inverted
 	{
-		mInitDone = true;
-		if (foreground != null)
+		get
 		{
-			mFGWidget = foreground.GetComponent<UIWidget>();
-			mFGFilled = ((!(mFGWidget != null)) ? null : (mFGWidget as UIFilledSprite));
-			mFGTrans = foreground.transform;
-			if (fullSize == Vector2.zero)
+			return base.isInverted;
+		}
+		set
+		{
+		}
+	}
+
+	protected override void Upgrade()
+	{
+		if (direction != Direction.Upgraded)
+		{
+			mValue = rawValue;
+			if (foreground != null)
 			{
-				fullSize = foreground.localScale;
+				mFG = foreground.GetComponent<UIWidget>();
 			}
-		}
-		else if (mCol != null)
-		{
-			if (fullSize == Vector2.zero)
+			if (direction == Direction.Horizontal)
 			{
-				fullSize = mCol.size;
-			}
-		}
-		else
-		{
-			Debug.LogWarning("UISlider expected to find a foreground object or a box collider to work with", this);
-		}
-	}
-
-	private void Awake()
-	{
-		mTrans = base.transform;
-		mCol = base.GetComponent<Collider>() as BoxCollider;
-	}
-
-	private void Start()
-	{
-		Init();
-		if (Application.isPlaying && thumb != null && thumb.GetComponent<Collider>() != null)
-		{
-			UIEventListener uIEventListener = UIEventListener.Get(thumb.gameObject);
-			uIEventListener.onPress = (UIEventListener.BoolDelegate)Delegate.Combine(uIEventListener.onPress, new UIEventListener.BoolDelegate(OnPressThumb));
-			uIEventListener.onDrag = (UIEventListener.VectorDelegate)Delegate.Combine(uIEventListener.onDrag, new UIEventListener.VectorDelegate(OnDragThumb));
-		}
-		Set(rawValue, true);
-	}
-
-	private void OnPress(bool pressed)
-	{
-		if (pressed)
-		{
-			UpdateDrag();
-		}
-	}
-
-	private void OnDrag(Vector2 delta)
-	{
-		UpdateDrag();
-	}
-
-	private void OnPressThumb(GameObject go, bool pressed)
-	{
-		if (pressed)
-		{
-			UpdateDrag();
-		}
-	}
-
-	private void OnDragThumb(GameObject go, Vector2 delta)
-	{
-		UpdateDrag();
-	}
-
-	private void OnKey(KeyCode key)
-	{
-		float num = ((!((float)numberOfSteps > 1f)) ? 0.125f : (1f / (float)(numberOfSteps - 1)));
-		if (direction == Direction.Horizontal)
-		{
-			switch (key)
-			{
-			case KeyCode.LeftArrow:
-				Set(rawValue - num, false);
-				break;
-			case KeyCode.RightArrow:
-				Set(rawValue + num, false);
-				break;
-			}
-		}
-		else
-		{
-			switch (key)
-			{
-			case KeyCode.DownArrow:
-				Set(rawValue - num, false);
-				break;
-			case KeyCode.UpArrow:
-				Set(rawValue + num, false);
-				break;
-			}
-		}
-	}
-
-	private void UpdateDrag()
-	{
-		if (!(mCol == null) && !(UICamera.currentCamera == null) && UICamera.currentTouch != null)
-		{
-			UICamera.currentTouch.clickNotification = UICamera.ClickNotification.None;
-			Ray ray = UICamera.currentCamera.ScreenPointToRay(UICamera.currentTouch.pos);
-			float enter;
-			if (new Plane(mTrans.rotation * Vector3.back, mTrans.position).Raycast(ray, out enter))
-			{
-				Vector3 vector = mTrans.localPosition + mCol.center - mCol.extents;
-				Vector3 vector2 = mTrans.localPosition - vector;
-				Vector3 vector3 = mTrans.InverseTransformPoint(ray.GetPoint(enter));
-				Vector3 vector4 = vector3 + vector2;
-				Set((direction != Direction.Horizontal) ? (vector4.y / mCol.size.y) : (vector4.x / mCol.size.x), false);
-			}
-		}
-	}
-
-	private void Set(float input, bool force)
-	{
-		if (!mInitDone)
-		{
-			Init();
-		}
-		float num = Mathf.Clamp01(input);
-		if (num < 0.001f)
-		{
-			num = 0f;
-		}
-		rawValue = num;
-		if (numberOfSteps > 1)
-		{
-			num = Mathf.Round(num * (float)(numberOfSteps - 1)) / (float)(numberOfSteps - 1);
-		}
-		if (!force && mStepValue == num)
-		{
-			return;
-		}
-		mStepValue = num;
-		Vector3 localScale = fullSize;
-		if (direction == Direction.Horizontal)
-		{
-			localScale.x *= mStepValue;
-		}
-		else
-		{
-			localScale.y *= mStepValue;
-		}
-		if (mFGFilled != null)
-		{
-			mFGFilled.fillAmount = mStepValue;
-		}
-		else if (foreground != null)
-		{
-			mFGTrans.localScale = localScale;
-			if (mFGWidget != null)
-			{
-				if (num > 0.001f)
-				{
-					mFGWidget.enabled = true;
-					mFGWidget.MarkAsChanged();
-				}
-				else
-				{
-					mFGWidget.enabled = false;
-				}
-			}
-		}
-		if (thumb != null)
-		{
-			Vector3 localPosition = thumb.localPosition;
-			if (mFGFilled != null)
-			{
-				if (mFGFilled.fillDirection == UIFilledSprite.FillDirection.Horizontal)
-				{
-					localPosition.x = ((!mFGFilled.invert) ? localScale.x : (fullSize.x - localScale.x));
-				}
-				else if (mFGFilled.fillDirection == UIFilledSprite.FillDirection.Vertical)
-				{
-					localPosition.y = ((!mFGFilled.invert) ? localScale.y : (fullSize.y - localScale.y));
-				}
-				else
-				{
-					Debug.LogWarning("Slider thumb is only supported with Horizontal or Vertical fill direction", this);
-				}
-			}
-			else if (direction == Direction.Horizontal)
-			{
-				localPosition.x = localScale.x;
+				mFill = (mInverted ? FillDirection.RightToLeft : FillDirection.LeftToRight);
 			}
 			else
 			{
-				localPosition.y = localScale.y;
+				mFill = ((!mInverted) ? FillDirection.BottomToTop : FillDirection.TopToBottom);
 			}
-			thumb.localPosition = localPosition;
-		}
-		if (eventReceiver != null && !string.IsNullOrEmpty(functionName) && Application.isPlaying)
-		{
-			current = this;
-			eventReceiver.SendMessage(functionName, mStepValue, SendMessageOptions.DontRequireReceiver);
-			current = null;
-		}
-		if (onValueChange != null)
-		{
-			onValueChange(mStepValue);
+			direction = Direction.Upgraded;
 		}
 	}
 
-	public void ForceUpdate()
+	protected override void OnStart()
 	{
-		Set(rawValue, true);
+		GameObject go = ((!(mBG != null) || (!(mBG.GetComponent<Collider>() != null) && !(mBG.GetComponent<Collider2D>() != null))) ? base.gameObject : mBG.gameObject);
+		UIEventListener uIEventListener = UIEventListener.Get(go);
+		uIEventListener.onPress = (UIEventListener.BoolDelegate)Delegate.Combine(uIEventListener.onPress, new UIEventListener.BoolDelegate(OnPressBackground));
+		uIEventListener.onDrag = (UIEventListener.VectorDelegate)Delegate.Combine(uIEventListener.onDrag, new UIEventListener.VectorDelegate(OnDragBackground));
+		if (thumb != null && (thumb.GetComponent<Collider>() != null || thumb.GetComponent<Collider2D>() != null) && (mFG == null || thumb != mFG.cachedTransform))
+		{
+			UIEventListener uIEventListener2 = UIEventListener.Get(thumb.gameObject);
+			uIEventListener2.onPress = (UIEventListener.BoolDelegate)Delegate.Combine(uIEventListener2.onPress, new UIEventListener.BoolDelegate(OnPressForeground));
+			uIEventListener2.onDrag = (UIEventListener.VectorDelegate)Delegate.Combine(uIEventListener2.onDrag, new UIEventListener.VectorDelegate(OnDragForeground));
+		}
+	}
+
+	protected void OnPressBackground(GameObject go, bool isPressed)
+	{
+		if (UICamera.currentScheme != UICamera.ControlScheme.Controller)
+		{
+			mCam = UICamera.currentCamera;
+			base.value = ScreenToValue(UICamera.lastEventPosition);
+			if (!isPressed && onDragFinished != null)
+			{
+				onDragFinished();
+			}
+		}
+	}
+
+	protected void OnDragBackground(GameObject go, Vector2 delta)
+	{
+		if (UICamera.currentScheme != UICamera.ControlScheme.Controller)
+		{
+			mCam = UICamera.currentCamera;
+			base.value = ScreenToValue(UICamera.lastEventPosition);
+		}
+	}
+
+	protected void OnPressForeground(GameObject go, bool isPressed)
+	{
+		if (UICamera.currentScheme != UICamera.ControlScheme.Controller)
+		{
+			mCam = UICamera.currentCamera;
+			if (isPressed)
+			{
+				mOffset = ((!(mFG == null)) ? (base.value - ScreenToValue(UICamera.lastEventPosition)) : 0f);
+			}
+			else if (onDragFinished != null)
+			{
+				onDragFinished();
+			}
+		}
+	}
+
+	protected void OnDragForeground(GameObject go, Vector2 delta)
+	{
+		if (UICamera.currentScheme != UICamera.ControlScheme.Controller)
+		{
+			mCam = UICamera.currentCamera;
+			base.value = mOffset + ScreenToValue(UICamera.lastEventPosition);
+		}
+	}
+
+	public override void OnPan(Vector2 delta)
+	{
+		if (base.enabled && isColliderEnabled)
+		{
+			base.OnPan(delta);
+		}
 	}
 }

@@ -1,23 +1,35 @@
-using System.Collections;
 using UnityEngine;
 
 public class FriendGhostHelper : MonoBehaviour
 {
-	public UISlicedSprite background;
+	public enum AnimatingState
+	{
+		_notset = 0,
+		OnScreen = 1,
+		OffScreen = 2,
+		AnimatingIn = 3,
+		AnimatingOut = 4
+	}
 
-	public UISlicedSprite frame;
+	public UISprite background;
+
+	public UISprite frame;
 
 	public UILabel points;
 
+	public UILabel scoreType;
+
 	public UITexture picture;
+
+	public UISprite competitorIcon;
 
 	private Transform _cachedTransform;
 
-	private Vector3 _resetPosition = new Vector3(80f, 0f, 0f);
+	private Vector3 _resetPosition = new Vector3(80f, -78f, 0f);
 
-	private Vector3 _activePosition = Vector3.zero;
+	private Vector3 _activePosition = new Vector3(0f, -78f, 0f);
 
-	private Vector3 _moveOutPosition = new Vector3(0f, -140f, 0f);
+	private Vector3 _moveOutPosition = new Vector3(0f, -215f, 0f);
 
 	private float _backgroundAlphaDefault;
 
@@ -25,7 +37,11 @@ public class FriendGhostHelper : MonoBehaviour
 
 	private float _pointsAlphaDefault;
 
+	private float _scoreTypeAlphaDefault;
+
 	private float _pictureAlphaDefault;
+
+	public int defaultBackgroundWidth;
 
 	private bool inited;
 
@@ -35,21 +51,66 @@ public class FriendGhostHelper : MonoBehaviour
 
 	private FriendGhostHandler handler;
 
-	public bool animatingNow;
+	private float _animationDuration = 0.5f;
 
-	private void Awake()
+	private float _currentAnimationDuration;
+
+	public AnimatingState currentAnimationState;
+
+	private void Update()
 	{
 		if (!inited)
 		{
 			Init();
 		}
-	}
-
-	private void OnEnable()
-	{
-		if (animatingNow)
+		switch (currentAnimationState)
 		{
-			animatingNow = false;
+		case AnimatingState.OnScreen:
+			break;
+		case AnimatingState.OffScreen:
+			break;
+		case AnimatingState.AnimatingIn:
+		{
+			_currentAnimationDuration += Time.deltaTime;
+			Vector3 localPosition2 = Vector3.Lerp(_resetPosition, _activePosition, _currentAnimationDuration / _animationDuration);
+			_cachedTransform.localPosition = localPosition2;
+			if (_currentAnimationDuration >= _animationDuration)
+			{
+				_currentAnimationDuration = 0f;
+				currentAnimationState = AnimatingState.OnScreen;
+			}
+			break;
+		}
+		case AnimatingState.AnimatingOut:
+		{
+			_currentAnimationDuration += Time.deltaTime;
+			float t = _currentAnimationDuration / _animationDuration;
+			Vector3 localPosition = Vector3.Lerp(_activePosition, _moveOutPosition, _currentAnimationDuration / _animationDuration);
+			background.alpha = Mathf.Lerp(_backgroundAlphaDefault, 0f, t);
+			frame.alpha = Mathf.Lerp(_frameAlphaDefault, 0f, t);
+			points.alpha = Mathf.Lerp(_pointsAlphaDefault, 0f, t);
+			scoreType.alpha = Mathf.Lerp(_scoreTypeAlphaDefault, 0f, t);
+			picture.alpha = Mathf.Lerp(_pictureAlphaDefault, 0f, t);
+			competitorIcon.alpha = Mathf.Lerp(_pictureAlphaDefault, 0f, t);
+			if (_currentAnimationDuration >= _animationDuration)
+			{
+				_currentAnimationDuration = 0f;
+				_cachedTransform.localPosition = _resetPosition;
+				background.alpha = _backgroundAlphaDefault;
+				frame.alpha = _frameAlphaDefault;
+				points.alpha = _pointsAlphaDefault;
+				scoreType.alpha = _scoreTypeAlphaDefault;
+				picture.alpha = _pictureAlphaDefault;
+				competitorIcon.alpha = _pictureAlphaDefault;
+				currentAnimationState = AnimatingState.OffScreen;
+				handler.FinishedAnimatingOut();
+			}
+			else
+			{
+				_cachedTransform.localPosition = localPosition;
+			}
+			break;
+		}
 		}
 	}
 
@@ -58,11 +119,12 @@ public class FriendGhostHelper : MonoBehaviour
 		_backgroundAlphaDefault = background.alpha;
 		_frameAlphaDefault = frame.alpha;
 		_pointsAlphaDefault = points.alpha;
+		_scoreTypeAlphaDefault = scoreType.alpha;
 		_pictureAlphaDefault = picture.alpha;
 		_cachedTransform = base.transform;
-		picture.material = new Material(Shader.Find("Unlit/Transparent Colored"));
 		inited = true;
-		handler = _cachedTransform.parent.GetComponent<FriendGhostHandler>();
+		handler = _cachedTransform.GetComponent<FriendGhostHandler>();
+		defaultBackgroundWidth = background.width;
 	}
 
 	public void NewGame()
@@ -76,15 +138,17 @@ public class FriendGhostHelper : MonoBehaviour
 		background.alpha = _backgroundAlphaDefault;
 		frame.alpha = _frameAlphaDefault;
 		points.alpha = _pointsAlphaDefault;
+		scoreType.alpha = _scoreTypeAlphaDefault;
 		picture.alpha = _pictureAlphaDefault;
+		competitorIcon.alpha = _pictureAlphaDefault;
 		noFriendsLeftToGhost = false;
 	}
 
 	public void AnimateIn()
 	{
-		if (!noFriendsLeftToGhost && base.gameObject.active)
+		if (!noFriendsLeftToGhost)
 		{
-			StartCoroutine(_AnimateIn());
+			currentAnimationState = AnimatingState.AnimatingIn;
 		}
 	}
 
@@ -92,7 +156,7 @@ public class FriendGhostHelper : MonoBehaviour
 	{
 		if (_gameRunning)
 		{
-			StartCoroutine(_AnimateOut());
+			currentAnimationState = AnimatingState.AnimatingOut;
 		}
 	}
 
@@ -102,65 +166,40 @@ public class FriendGhostHelper : MonoBehaviour
 		background.alpha = _backgroundAlphaDefault;
 		frame.alpha = _frameAlphaDefault;
 		points.alpha = _pointsAlphaDefault;
+		scoreType.alpha = _scoreTypeAlphaDefault;
 		picture.alpha = _pictureAlphaDefault;
+		competitorIcon.alpha = _pictureAlphaDefault;
 		noFriendsLeftToGhost = true;
+		currentAnimationState = AnimatingState.OffScreen;
 	}
 
 	public void GameOver()
 	{
+		if (!inited)
+		{
+			Init();
+		}
 		_gameRunning = false;
 		_cachedTransform.localPosition = _resetPosition;
 		background.alpha = _backgroundAlphaDefault;
 		frame.alpha = _frameAlphaDefault;
 		points.alpha = _pointsAlphaDefault;
+		scoreType.alpha = _scoreTypeAlphaDefault;
 		picture.alpha = _pictureAlphaDefault;
+		competitorIcon.alpha = _pictureAlphaDefault;
+		currentAnimationState = AnimatingState.OffScreen;
 	}
 
-	private IEnumerator _AnimateIn()
+	public void Reset()
 	{
-		animatingNow = true;
-		float duration = 0.5f;
-		float factor = 0f;
-		while (factor < 1f && _gameRunning)
-		{
-			factor += Time.deltaTime / duration;
-			factor = Mathf.Clamp01(factor);
-			_cachedTransform.localPosition = Vector3.Lerp(_resetPosition, _activePosition, factor);
-			yield return null;
-		}
-		if (!_gameRunning)
-		{
-			_cachedTransform.localScale = _resetPosition;
-		}
-		else
-		{
-			_cachedTransform.localPosition = _activePosition;
-		}
-		animatingNow = false;
-	}
-
-	private IEnumerator _AnimateOut()
-	{
-		animatingNow = true;
-		float duration = 0.5f;
-		float factor = 0f;
-		while (factor < 1f && _gameRunning)
-		{
-			factor += Time.deltaTime / duration;
-			factor = Mathf.Clamp01(factor);
-			_cachedTransform.localPosition = Vector3.Lerp(_activePosition, _moveOutPosition, factor);
-			background.alpha = Mathf.Lerp(_backgroundAlphaDefault, 0f, factor);
-			frame.alpha = Mathf.Lerp(_frameAlphaDefault, 0f, factor);
-			points.alpha = Mathf.Lerp(_pointsAlphaDefault, 0f, factor);
-			picture.alpha = Mathf.Lerp(_pictureAlphaDefault, 0f, factor);
-			yield return null;
-		}
+		noFriendsLeftToGhost = false;
 		_cachedTransform.localPosition = _resetPosition;
 		background.alpha = _backgroundAlphaDefault;
 		frame.alpha = _frameAlphaDefault;
 		points.alpha = _pointsAlphaDefault;
+		scoreType.alpha = _scoreTypeAlphaDefault;
 		picture.alpha = _pictureAlphaDefault;
-		animatingNow = false;
-		handler.FinishedAnimatingOut();
+		competitorIcon.alpha = _pictureAlphaDefault;
+		currentAnimationState = AnimatingState.OffScreen;
 	}
 }

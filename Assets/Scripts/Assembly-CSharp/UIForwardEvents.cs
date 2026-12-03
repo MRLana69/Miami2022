@@ -1,6 +1,6 @@
 using UnityEngine;
 
-[AddComponentMenu("NGUI/Interaction/Forward Events")]
+[AddComponentMenu("NGUI/Interaction/Forward Events (Legacy)")]
 public class UIForwardEvents : MonoBehaviour
 {
 	public GameObject target;
@@ -19,9 +19,9 @@ public class UIForwardEvents : MonoBehaviour
 
 	public bool onDrop;
 
-	public bool onInput;
-
 	public bool onSubmit;
+
+	public bool onScroll;
 
 	private void OnHover(bool isOver)
 	{
@@ -79,19 +79,19 @@ public class UIForwardEvents : MonoBehaviour
 		}
 	}
 
-	private void OnInput(string text)
-	{
-		if (onInput && target != null)
-		{
-			target.SendMessage("OnInput", text, SendMessageOptions.DontRequireReceiver);
-		}
-	}
-
 	private void OnSubmit()
 	{
 		if (onSubmit && target != null)
 		{
 			target.SendMessage("OnSubmit", SendMessageOptions.DontRequireReceiver);
+		}
+	}
+
+	private void OnScroll(float delta)
+	{
+		if (onScroll && target != null)
+		{
+			target.SendMessage("OnScroll", delta, SendMessageOptions.DontRequireReceiver);
 		}
 	}
 }

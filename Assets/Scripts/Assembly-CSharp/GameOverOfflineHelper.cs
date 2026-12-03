@@ -1,4 +1,6 @@
 using System.Collections;
+using JetBrains.Annotations;
+using Kiloo.GameCenter;
 using UnityEngine;
 
 public class GameOverOfflineHelper : MonoBehaviour
@@ -11,10 +13,12 @@ public class GameOverOfflineHelper : MonoBehaviour
 
 	public UISprite GameCenterIcon;
 
+	[UsedImplicitly]
 	private void Start()
 	{
-		if (GameCenterLoginButton != null && FacebookLoginButton != null)
+		if (!GameCenterPlugin.isSupported && GameCenterLoginButton != null && FacebookLoginButton != null)
 		{
+			GameCenterLoginButton.SetActive(false);
 			Object.Destroy(GameCenterLoginButton);
 			Vector3 localPosition = FacebookLoginButton.transform.localPosition;
 			localPosition.x = 0f;
@@ -24,14 +28,10 @@ public class GameOverOfflineHelper : MonoBehaviour
 
 	public void EnableButtons()
 	{
-		FacebookLoginButton.GetComponent<UIButtonColor>().defaultColor = Color.white;
-		StartCoroutine(AnimateAlpha(FacebookIcon, GameCenterIcon, 0.2f, 1f));
 	}
 
 	public void DisableButtons()
 	{
-		HandleColliders(false);
-		FacebookIcon.alpha = 0.5f;
 	}
 
 	private IEnumerator AnimateAlpha(UISprite sprite1, UISprite sprite2, float duration, float toAlpha)

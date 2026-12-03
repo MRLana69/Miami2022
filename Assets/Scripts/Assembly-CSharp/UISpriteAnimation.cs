@@ -6,27 +6,31 @@ using UnityEngine;
 [AddComponentMenu("NGUI/UI/Sprite Animation")]
 public class UISpriteAnimation : MonoBehaviour
 {
-	[SerializeField]
-	[HideInInspector]
-	private int mFPS = 30;
+	public int frameIndex;
 
 	[HideInInspector]
 	[SerializeField]
-	private string mPrefix = string.Empty;
+	protected int mFPS = 30;
 
 	[HideInInspector]
 	[SerializeField]
-	private bool mLoop = true;
+	protected string mPrefix = string.Empty;
 
-	private UISprite mSprite;
+	[HideInInspector]
+	[SerializeField]
+	protected bool mLoop = true;
 
-	private float mDelta;
+	[HideInInspector]
+	[SerializeField]
+	protected bool mSnap = true;
 
-	private int mIndex;
+	protected UISprite mSprite;
 
-	private bool mActive = true;
+	protected float mDelta;
 
-	private List<string> mSpriteNames = new List<string>();
+	protected bool mActive = true;
+
+	protected List<string> mSpriteNames = new List<string>();
 
 	public int frames
 	{
@@ -84,36 +88,39 @@ public class UISpriteAnimation : MonoBehaviour
 		}
 	}
 
-	private void Start()
+	protected virtual void Start()
 	{
 		RebuildSpriteList();
 	}
 
-	private void Update()
+	protected virtual void Update()
 	{
-		if (!mActive || mSpriteNames.Count <= 1 || !Application.isPlaying || !((float)mFPS > 0f))
+		if (!mActive || mSpriteNames.Count <= 1 || !Application.isPlaying || mFPS <= 0)
 		{
 			return;
 		}
-		mDelta += Time.deltaTime;
+		mDelta += Mathf.Min(1f, RealTime.deltaTime);
 		float num = 1f / (float)mFPS;
-		if (num < mDelta)
+		while (num < mDelta)
 		{
 			mDelta = ((!(num > 0f)) ? 0f : (mDelta - num));
-			if (++mIndex >= mSpriteNames.Count)
+			if (++frameIndex >= mSpriteNames.Count)
 			{
-				mIndex = 0;
-				mActive = loop;
+				frameIndex = 0;
+				mActive = mLoop;
 			}
 			if (mActive)
 			{
-				mSprite.spriteName = mSpriteNames[mIndex];
-				mSprite.MakePixelPerfect();
+				mSprite.spriteName = mSpriteNames[frameIndex];
+				if (mSnap)
+				{
+					mSprite.MakePixelPerfect();
+				}
 			}
 		}
 	}
 
-	private void RebuildSpriteList()
+	public void RebuildSpriteList()
 	{
 		if (mSprite == null)
 		{
@@ -124,22 +131,40 @@ public class UISpriteAnimation : MonoBehaviour
 		{
 			return;
 		}
-		List<UIAtlas.Sprite> spriteList = mSprite.atlas.spriteList;
+		List<UISpriteData> spriteList = mSprite.atlas.spriteList;
 		int i = 0;
 		for (int count = spriteList.Count; i < count; i++)
 		{
-			UIAtlas.Sprite sprite = spriteList[i];
-			if (string.IsNullOrEmpty(mPrefix) || sprite.name.StartsWith(mPrefix))
+			UISpriteData uISpriteData = spriteList[i];
+			if (string.IsNullOrEmpty(mPrefix) || uISpriteData.name.StartsWith(mPrefix))
 			{
-				mSpriteNames.Add(sprite.name);
+				mSpriteNames.Add(uISpriteData.name);
 			}
 		}
 		mSpriteNames.Sort();
 	}
 
-	public void Reset()
+	public void Play()
 	{
 		mActive = true;
-		mIndex = 0;
+	}
+
+	public void Pause()
+	{
+		mActive = false;
+	}
+
+	public void ResetToBeginning()
+	{
+		mActive = true;
+		frameIndex = 0;
+		if (mSprite != null && mSpriteNames.Count > 0)
+		{
+			mSprite.spriteName = mSpriteNames[frameIndex];
+			if (mSnap)
+			{
+				mSprite.MakePixelPerfect();
+			}
+		}
 	}
 }

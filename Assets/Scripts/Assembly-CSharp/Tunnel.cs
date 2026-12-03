@@ -1,32 +1,29 @@
+using SYBO.Subway;
+using SYBO.Subway.Cameras;
 using UnityEngine;
 
 public class Tunnel : MonoBehaviour
 {
-	private Game game;
+	[SerializeField]
+	private float _tunnelLength;
 
-	private float tunnelLength;
+	private Game _game;
 
 	public AudioStateLoop audioStateLoop;
 
 	private void Awake()
 	{
-		game = Game.Instance;
-		tunnelLength = base.GetComponent<Collider>().bounds.size.z;
+		Game.Instance.OnStageMenuSequence += () =>
+		{
+			CharacterCamera.Instance.ExitCameraModifierCollider();
+		};
 	}
 
 	private void OnTriggerEnter(Collider collider)
 	{
-		if ("Player".Equals(collider.tag))
+		if (collider.CompareTag("Player"))
 		{
-			game.Running.StartTunnel(tunnelLength);
-		}
-	}
-
-	private void OnTriggerExit(Collider collider)
-	{
-		if ("Player".Equals(collider.tag))
-		{
-			game.Running.EndTunnel();
+			CharacterCamera.Instance.EnterCameraModifierCollider(_tunnelLength);
 		}
 	}
 }

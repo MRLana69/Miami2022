@@ -1,27 +1,37 @@
+using JetBrains.Annotations;
 using UnityEngine;
 
 public class FriendCrewPokeHelper : MonoBehaviour
 {
 	[SerializeField]
-	private UISprite pokeIcon;
+	private GameObject _pokeButtonContainer;
+
+	[SerializeField]
+	private BoxCollider _pokeCollider;
 
 	private Friend _friend;
 
 	public void ActivatePoke(Friend friend)
 	{
 		_friend = friend;
-		NGUITools.AddWidgetCollider(base.gameObject);
+		_pokeCollider.enabled = true;
+		_pokeButtonContainer.SetActive(true);
 	}
 
 	public void DeactivatePoke()
 	{
-		Object.Destroy(base.gameObject.GetComponent<Collider>());
-		NGUITools.SetActive(pokeIcon.gameObject, false);
+		_pokeCollider.enabled = false;
+		_pokeButtonContainer.SetActive(false);
 	}
 
+	[UsedImplicitly]
 	private void OnClick()
 	{
 		DeactivatePoke();
-		SocialManager.instance.Poke(_friend);
+		Stat.PokeFriend.IncrementValue();
+		if (!Application.isEditor)
+		{
+			SocialManager.instance.Poke(_friend);
+		}
 	}
 }

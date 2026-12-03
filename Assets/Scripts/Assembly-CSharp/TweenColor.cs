@@ -1,13 +1,14 @@
+using System;
 using UnityEngine;
 
-[AddComponentMenu("NGUI/Tween/Color")]
+[AddComponentMenu("NGUI/Tween/Tween Color")]
 public class TweenColor : UITweener
 {
 	public Color from = Color.white;
 
 	public Color to = Color.white;
 
-	private Transform mTrans;
+	private bool mCached;
 
 	private UIWidget mWidget;
 
@@ -15,35 +16,66 @@ public class TweenColor : UITweener
 
 	private Light mLight;
 
+	private SpriteRenderer mSr;
+
+	[Obsolete("Use 'value' instead")]
 	public Color color
 	{
 		get
 		{
+			return value;
+		}
+		set
+		{
+			this.value = value;
+		}
+	}
+
+	public Color value
+	{
+		get
+		{
+			if (!mCached)
+			{
+				Cache();
+			}
 			if (mWidget != null)
 			{
 				return mWidget.color;
-			}
-			if (mLight != null)
-			{
-				return mLight.color;
 			}
 			if (mMat != null)
 			{
 				return mMat.color;
 			}
+			if (mSr != null)
+			{
+				return mSr.color;
+			}
+			if (mLight != null)
+			{
+				return mLight.color;
+			}
 			return Color.black;
 		}
 		set
 		{
+			if (!mCached)
+			{
+				Cache();
+			}
 			if (mWidget != null)
 			{
 				mWidget.color = value;
 			}
-			if (mMat != null)
+			else if (mMat != null)
 			{
 				mMat.color = value;
 			}
-			if (mLight != null)
+			else if (mSr != null)
+			{
+				mSr.color = value;
+			}
+			else if (mLight != null)
 			{
 				mLight.color = value;
 				mLight.enabled = value.r + value.g + value.b > 0.01f;
@@ -51,27 +83,71 @@ public class TweenColor : UITweener
 		}
 	}
 
-	private void Awake()
+	private void Cache()
 	{
-		mWidget = GetComponentInChildren<UIWidget>();
-		Renderer renderer = base.GetComponent<Renderer>();
-		if (renderer != null)
+		mCached = true;
+		mWidget = GetComponent<UIWidget>();
+		if (mWidget != null)
 		{
-			mMat = renderer.material;
+			return;
 		}
-		mLight = base.GetComponent<Light>();
+		mSr = GetComponent<SpriteRenderer>();
+		if (mSr != null)
+		{
+			return;
+		}
+		Renderer component = GetComponent<Renderer>();
+		if (component != null)
+		{
+			mMat = component.material;
+			return;
+		}
+		mLight = GetComponent<Light>();
+		if (mLight == null)
+		{
+			mWidget = GetComponentInChildren<UIWidget>();
+		}
 	}
 
 	protected override void OnUpdate(float factor, bool isFinished)
 	{
-		color = Color.Lerp(from, to, factor);
+		value = Color.Lerp(from, to, factor);
 	}
 
 	public static TweenColor Begin(GameObject go, float duration, Color color)
 	{
 		TweenColor tweenColor = UITweener.Begin<TweenColor>(go, duration);
-		tweenColor.from = tweenColor.color;
+		tweenColor.from = tweenColor.value;
 		tweenColor.to = color;
+		if (duration <= 0f)
+		{
+			tweenColor.Sample(1f, true);
+			tweenColor.enabled = false;
+		}
 		return tweenColor;
+	}
+
+	[ContextMenu("Set 'From' to current value")]
+	public override void SetStartToCurrentValue()
+	{
+		from = value;
+	}
+
+	[ContextMenu("Set 'To' to current value")]
+	public override void SetEndToCurrentValue()
+	{
+		to = value;
+	}
+
+	[ContextMenu("Assume value of 'From'")]
+	private void SetCurrentValueToStart()
+	{
+		value = from;
+	}
+
+	[ContextMenu("Assume value of 'To'")]
+	private void SetCurrentValueToEnd()
+	{
+		value = to;
 	}
 }

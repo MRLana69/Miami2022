@@ -1,43 +1,52 @@
 using UnityEngine;
 
-[AddComponentMenu("NGUI/Interaction/Language Selection")]
 [RequireComponent(typeof(UIPopupList))]
+[AddComponentMenu("NGUI/Interaction/Language Selection")]
 public class LanguageSelection : MonoBehaviour
 {
 	private UIPopupList mList;
 
-	private void Start()
+	private bool mStarted;
+
+	private void Awake()
 	{
 		mList = GetComponent<UIPopupList>();
-		UpdateList();
-		mList.eventReceiver = base.gameObject;
-		mList.functionName = "OnLanguageSelection";
 	}
 
-	private void UpdateList()
+	private void Start()
 	{
-		if (!(Localization.instance != null) || Localization.instance.languages == null)
+		mStarted = true;
+		Refresh();
+		EventDelegate.Add(mList.onChange, () =>
 		{
-			return;
+			Localization.language = UIPopupList.current.value;
+		});
+	}
+
+	private void OnEnable()
+	{
+		if (mStarted)
+		{
+			Refresh();
 		}
-		mList.items.Clear();
-		int i = 0;
-		for (int num = Localization.instance.languages.Length; i < num; i++)
+	}
+
+	public void Refresh()
+	{
+		if (mList != null && Localization.knownLanguages != null)
 		{
-			TextAsset textAsset = Localization.instance.languages[i];
-			if (textAsset != null)
+			mList.Clear();
+			int i = 0;
+			for (int num = Localization.knownLanguages.Length; i < num; i++)
 			{
-				mList.items.Add(textAsset.name);
+				mList.items.Add(Localization.knownLanguages[i]);
 			}
+			mList.value = Localization.language;
 		}
-		mList.selection = Localization.instance.currentLanguage;
 	}
 
-	private void OnLanguageSelection(string language)
+	private void OnLocalize()
 	{
-		if (Localization.instance != null)
-		{
-			Localization.instance.currentLanguage = language;
-		}
+		Refresh();
 	}
 }

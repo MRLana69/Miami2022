@@ -5,13 +5,9 @@ using UnityEngine;
 [Serializable]
 public class BMFont
 {
-	[SerializeField]
 	[HideInInspector]
-	private BMGlyph[] mGlyphs;
-
 	[SerializeField]
-	[HideInInspector]
-	private int mSize;
+	private int mSize = 16;
 
 	[HideInInspector]
 	[SerializeField]
@@ -21,21 +17,17 @@ public class BMFont
 	[SerializeField]
 	private int mWidth;
 
-	[SerializeField]
 	[HideInInspector]
+	[SerializeField]
 	private int mHeight;
 
-	[SerializeField]
 	[HideInInspector]
+	[SerializeField]
 	private string mSpriteName;
 
-	[SerializeField]
 	[HideInInspector]
+	[SerializeField]
 	private List<BMGlyph> mSaved = new List<BMGlyph>();
-
-	[HideInInspector]
-	[SerializeField]
-	private List<BMSymbol> mSymbols = new List<BMSymbol>();
 
 	private Dictionary<int, BMGlyph> mDict = new Dictionary<int, BMGlyph>();
 
@@ -43,7 +35,7 @@ public class BMFont
 	{
 		get
 		{
-			return mSaved.Count > 0 || LegacyCheck();
+			return mSaved.Count > 0;
 		}
 	}
 
@@ -115,50 +107,12 @@ public class BMFont
 		}
 	}
 
-	public List<BMSymbol> symbols
+	public List<BMGlyph> glyphs
 	{
 		get
 		{
-			return mSymbols;
+			return mSaved;
 		}
-	}
-
-	public bool LegacyCheck()
-	{
-		if (mGlyphs != null && mGlyphs.Length > 0)
-		{
-			int i = 0;
-			for (int num = mGlyphs.Length; i < num; i++)
-			{
-				BMGlyph bMGlyph = mGlyphs[i];
-				if (bMGlyph != null)
-				{
-					bMGlyph.index = i;
-					mSaved.Add(bMGlyph);
-					mDict.Add(i, bMGlyph);
-				}
-			}
-			mGlyphs = null;
-			return true;
-		}
-		return false;
-	}
-
-	private int GetArraySize(int index)
-	{
-		if (index < 256)
-		{
-			return 256;
-		}
-		if (index < 65536)
-		{
-			return 65536;
-		}
-		if (index < 262144)
-		{
-			return 262144;
-		}
-		return 0;
 	}
 
 	public BMGlyph GetGlyph(int index, bool createIfMissing)
@@ -166,18 +120,11 @@ public class BMFont
 		BMGlyph value = null;
 		if (mDict.Count == 0)
 		{
-			if (mSaved.Count == 0)
+			int i = 0;
+			for (int count = mSaved.Count; i < count; i++)
 			{
-				LegacyCheck();
-			}
-			else
-			{
-				int i = 0;
-				for (int count = mSaved.Count; i < count; i++)
-				{
-					BMGlyph bMGlyph = mSaved[i];
-					mDict.Add(bMGlyph.index, bMGlyph);
-				}
+				BMGlyph bMGlyph = mSaved[i];
+				mDict.Add(bMGlyph.index, bMGlyph);
 			}
 		}
 		if (!mDict.TryGetValue(index, out value) && createIfMissing)
@@ -195,63 +142,8 @@ public class BMFont
 		return GetGlyph(index, false);
 	}
 
-	public BMSymbol GetSymbol(string sequence, bool createIfMissing)
-	{
-		int i = 0;
-		for (int count = mSymbols.Count; i < count; i++)
-		{
-			BMSymbol bMSymbol = mSymbols[i];
-			if (bMSymbol.sequence == sequence)
-			{
-				return bMSymbol;
-			}
-		}
-		if (createIfMissing)
-		{
-			BMSymbol bMSymbol2 = new BMSymbol();
-			bMSymbol2.sequence = sequence;
-			mSymbols.Add(bMSymbol2);
-			return bMSymbol2;
-		}
-		return null;
-	}
-
-	public BMSymbol MatchSymbol(string text, int offset, int textLength)
-	{
-		int count = mSymbols.Count;
-		if (count == 0)
-		{
-			return null;
-		}
-		textLength -= offset;
-		for (int i = 0; i < count; i++)
-		{
-			BMSymbol bMSymbol = mSymbols[i];
-			int length = bMSymbol.length;
-			if (length == 0 || textLength < length)
-			{
-				continue;
-			}
-			bool flag = true;
-			for (int j = 0; j < length; j++)
-			{
-				if (text[offset + j] != bMSymbol.sequence[j])
-				{
-					flag = false;
-					break;
-				}
-			}
-			if (flag)
-			{
-				return bMSymbol;
-			}
-		}
-		return null;
-	}
-
 	public void Clear()
 	{
-		mGlyphs = null;
 		mDict.Clear();
 		mSaved.Clear();
 	}

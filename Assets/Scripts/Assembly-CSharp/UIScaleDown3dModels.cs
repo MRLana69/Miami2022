@@ -13,15 +13,15 @@ public class UIScaleDown3dModels : MonoBehaviour
 
 	private void OnEnable()
 	{
-		if (DeviceInfo.formFactor == DeviceInfo.FormFactor.iPad)
+		if (DeviceInfo.Instance.formFactor == DeviceInfo.FormFactor.iPad)
 		{
 			base.transform.localScale = new Vector3(0.9f, 0.9f, 0.9f);
 		}
-		else if (DeviceInfo.formFactor == DeviceInfo.FormFactor.iPhone5)
+		else if (DeviceInfo.Instance.formFactor == DeviceInfo.FormFactor.iPhone5)
 		{
 			base.transform.localScale = new Vector3(0.75f, 0.75f, 0.75f);
 		}
-		else if (DeviceInfo.formFactor == DeviceInfo.FormFactor.small)
+		else if (DeviceInfo.Instance.formFactor == DeviceInfo.FormFactor.small)
 		{
 			if (anchorType == ScaleAnchorType.CharacterAnchor)
 			{
@@ -37,7 +37,7 @@ public class UIScaleDown3dModels : MonoBehaviour
 			}
 			base.transform.localScale = new Vector3(0.85f, 0.85f, 0.85f);
 		}
-		else if (DeviceInfo.formFactor == DeviceInfo.FormFactor.medium)
+		else if (DeviceInfo.Instance.formFactor == DeviceInfo.FormFactor.medium)
 		{
 			if (anchorType == ScaleAnchorType.CharacterAnchor)
 			{
@@ -53,7 +53,7 @@ public class UIScaleDown3dModels : MonoBehaviour
 			}
 			base.transform.localScale = new Vector3(0.85f, 0.85f, 0.85f);
 		}
-		else if (DeviceInfo.formFactor == DeviceInfo.FormFactor.large)
+		else if (DeviceInfo.Instance.formFactor == DeviceInfo.FormFactor.large)
 		{
 			if (anchorType == ScaleAnchorType.CharacterAnchor)
 			{

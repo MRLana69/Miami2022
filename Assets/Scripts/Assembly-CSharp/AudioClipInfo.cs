@@ -15,4 +15,9 @@ public class AudioClipInfo
 	public float maxVolume = 0.7f;
 
 	public AudioRolloffMode Rollof = AudioRolloffMode.Linear;
+
+	public override string ToString()
+	{
+		return string.Format("[AudioClipInfo (Clip={0})]", Clip.name);
+	}
 }

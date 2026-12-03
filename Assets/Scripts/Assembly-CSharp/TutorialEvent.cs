@@ -1,18 +1,36 @@
 using System.Collections;
+using Data.Save;
+using JetBrains.Annotations;
+using NaughtyAttributes;
+using Onboarding;
+using SYBO.Subway;
+using SYBO.Subway.Characters;
 using UnityEngine;
 
 public class TutorialEvent : MonoBehaviour
 {
+	public enum TutorialText
+	{
+		None = 0,
+		FreshMoves = 1,
+		YouRock = 2
+	}
+
+	public enum TutorialAction
+	{
+		ShowArrow = 0,
+		ShowHoverboardClickAnimation = 1,
+		ShowText = 2
+	}
+
 	private Game game;
 
 	[SerializeField]
-	private bool displayText;
+	private TutorialAction _tutorialAction;
 
 	[SerializeField]
-	private string text;
-
-	[SerializeField]
-	private bool displayMesh;
+	[ShowIf("IsTutorialActionEqualToShowText")]
+	private TutorialText tutorialText;
 
 	[SerializeField]
 	private float direction;
@@ -30,9 +48,7 @@ public class TutorialEvent : MonoBehaviour
 
 	private Character character;
 
-	private Track track;
-
-	private bool Initialiseret;
+	private bool _initialized;
 
 	private GameObject _mesh;
 
@@ -48,58 +64,103 @@ public class TutorialEvent : MonoBehaviour
 		}
 	}
 
+	[UsedImplicitly]
+	private bool IsTutorialActionEqualToShowText()
+	{
+		return _tutorialAction == TutorialAction.ShowText;
+	}
+
 	private void Awake()
 	{
 		game = Game.Instance;
 		hoverboard = Hoverboard.Instance;
 	}
 
-	private void Update()
+	private void Start()
 	{
-		if (!(game == null) && !Initialiseret)
+		if (!(game == null) && !_initialized)
 		{
-			character = game.character;
-			track = game.track;
-			Initialiseret = true;
+			character = game.Character;
+			_initialized = true;
 		}
 	}
 
 	private IEnumerator ShowArrow()
 	{
-		mesh.transform.localRotation = new Quaternion(0f, 0f, 0f, 0f);
-		mesh.transform.Rotate(new Vector3(0f, 0f, 1f), direction);
-		mesh.active = true;
+		mesh.transform.rotation = Quaternion.AngleAxis(direction, new Vector3(0f, 0f, 1f)) * Quaternion.Euler(0f, 180f, 0f);
+		mesh.SetActive(true);
 		Vector3 pos = new Vector3(0f, 0f, 20f);
-		yield return StartCoroutine(pTween.To(time, delegate(float t)
+		yield return StartCoroutine(pTween.To(time, (float t) =>
 		{
 			mesh.transform.localPosition = Vector3.Lerp(pos - mesh.transform.up * 5f, pos + mesh.transform.up * 5f, t);
-			mesh.GetComponent<Renderer>().material.mainTextureOffset = Vector2.Lerp(Vector2.zero, new Vector2(0f, -0.02f), t);
+			mesh.GetComponent<Renderer>().material.mainTextureOffset = Vector2.Lerp(Vector2.zero, new Vector2(0f, -0.035f), t);
+			if (!game.IsInGame.Value)
+			{
+				mesh.transform.localPosition = new Vector3(2000f, 2000f, 0f);
+			}
 		}));
-		mesh.active = false;
+		mesh.SetActive(false);
+	}
+
+	private void OnDisable()
+	{
+		if (_mesh != null)
+		{
+			_mesh.SetActive(false);
+		}
 	}
 
 	private void OnTriggerExit(Collider collider)
 	{
-		if (!character.stopColliding && collider.gameObject.name.Equals("Character"))
+		if (!character.StopColliding && collider.gameObject.name.Equals("Character"))
 		{
-			if (displayText)
-			{
-				UIScreenController.Instance.QueueMessage(text);
-			}
-			if (displayMesh)
-			{
-				StartCoroutine(ShowArrow());
-			}
+			ExecuteTutorialAction();
 			if (allowHoverboard)
 			{
-				hoverboard.isAllowed = true;
+				hoverboard.IsAllowed = true;
 			}
 			if (endTutorial)
 			{
-				track.IsRunningOnTutorialTrack = false;
-				PlayerInfo.Instance.tutorialCompleted = true;
-				track.tutorial = false;
+				Flurry.LogEvent("Tutorial exit");
+				Game.Instance.IsRunningOnTutorialTrack = false;
+				OnboardingSave.isTutorialCompleted = true;
+				OnboardingTracking.EnableOnboardingTracking(OnboardingTracking.ScreenType.Gameover);
+				OnboardingTracking.EnableOnboardingTracking(OnboardingTracking.ScreenType.FrontScreen);
 			}
 		}
+	}
+
+	private void ExecuteTutorialAction()
+	{
+		switch (_tutorialAction)
+		{
+		case TutorialAction.ShowArrow:
+			StartCoroutine(ShowArrow());
+			break;
+		case TutorialAction.ShowHoverboardClickAnimation:
+			HoverboardClickAnimationManager.CheckIfShouldShowClickAnimation();
+			break;
+		case TutorialAction.ShowText:
+			UIScreenController.Instance.QueueMessage(GetStringForTutorial());
+			break;
+		default:
+			Debug.LogError("Couldn't execute tutorial action : " + _tutorialAction);
+			break;
+		}
+	}
+
+	private string GetStringForTutorial()
+	{
+		string key = string.Empty;
+		switch (tutorialText)
+		{
+		case TutorialText.FreshMoves:
+			key = "TUTORIAL_FRESH_MOVES";
+			break;
+		case TutorialText.YouRock:
+			key = "TUTORIAL_YOU_ROCK";
+			break;
+		}
+		return Strings.Get(key);
 	}
 }

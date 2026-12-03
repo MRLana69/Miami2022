@@ -1,14 +1,19 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 public class UIGeometry
 {
-	public BetterList<Vector3> verts = new BetterList<Vector3>();
+	public delegate void OnCustomWrite(List<Vector3> v, List<Vector2> u, List<Color> c, List<Vector3> n, List<Vector4> t, List<Vector4> u2);
 
-	public BetterList<Vector2> uvs = new BetterList<Vector2>();
+	public List<Vector3> verts = new List<Vector3>();
 
-	public BetterList<Color32> cols = new BetterList<Color32>();
+	public List<Vector2> uvs = new List<Vector2>();
 
-	private BetterList<Vector3> mRtpVerts = new BetterList<Vector3>();
+	public List<Color> cols = new List<Color>();
+
+	public OnCustomWrite onCustomWrite;
+
+	private List<Vector3> mRtpVerts = new List<Vector3>();
 
 	private Vector3 mRtpNormal;
 
@@ -18,7 +23,7 @@ public class UIGeometry
 	{
 		get
 		{
-			return verts.size > 0;
+			return verts.Count > 0;
 		}
 	}
 
@@ -26,7 +31,7 @@ public class UIGeometry
 	{
 		get
 		{
-			return mRtpVerts != null && mRtpVerts.size > 0 && mRtpVerts.size == verts.size;
+			return mRtpVerts != null && mRtpVerts.Count > 0 && mRtpVerts.Count == verts.Count;
 		}
 	}
 
@@ -38,27 +43,22 @@ public class UIGeometry
 		mRtpVerts.Clear();
 	}
 
-	public void ApplyOffset(Vector3 pivotOffset)
+	public void ApplyTransform(Matrix4x4 widgetToPanel, bool generateNormals = true)
 	{
-		for (int i = 0; i < verts.size; i++)
-		{
-			verts.buffer[i] += pivotOffset;
-		}
-	}
-
-	public void ApplyTransform(Matrix4x4 widgetToPanel, bool normals)
-	{
-		if (verts.size > 0)
+		if (verts.Count > 0)
 		{
 			mRtpVerts.Clear();
 			int i = 0;
-			for (int size = verts.size; i < size; i++)
+			for (int count = verts.Count; i < count; i++)
 			{
 				mRtpVerts.Add(widgetToPanel.MultiplyPoint3x4(verts[i]));
 			}
-			mRtpNormal = widgetToPanel.MultiplyVector(Vector3.back).normalized;
-			Vector3 normalized = widgetToPanel.MultiplyVector(Vector3.right).normalized;
-			mRtpTan = new Vector4(normalized.x, normalized.y, normalized.z, -1f);
+			if (generateNormals)
+			{
+				mRtpNormal = widgetToPanel.MultiplyVector(Vector3.back).normalized;
+				Vector3 normalized = widgetToPanel.MultiplyVector(Vector3.right).normalized;
+				mRtpTan = new Vector4(normalized.x, normalized.y, normalized.z, -1f);
+			}
 		}
 		else
 		{
@@ -66,29 +66,48 @@ public class UIGeometry
 		}
 	}
 
-	public void WriteToBuffers(BetterList<Vector3> v, BetterList<Vector2> u, BetterList<Color32> c, BetterList<Vector3> n, BetterList<Vector4> t)
+	public void WriteToBuffers(List<Vector3> v, List<Vector2> u, List<Color> c, List<Vector3> n, List<Vector4> t, List<Vector4> u2)
 	{
-		if (mRtpVerts == null || mRtpVerts.size <= 0)
+		if (mRtpVerts == null || mRtpVerts.Count <= 0)
 		{
 			return;
 		}
 		if (n == null)
 		{
-			for (int i = 0; i < mRtpVerts.size; i++)
+			int i = 0;
+			for (int count = mRtpVerts.Count; i < count; i++)
 			{
-				v.Add(mRtpVerts.buffer[i]);
-				u.Add(uvs.buffer[i]);
-				c.Add(cols.buffer[i]);
+				v.Add(mRtpVerts[i]);
+				u.Add(uvs[i]);
+				c.Add(cols[i]);
 			}
-			return;
 		}
-		for (int j = 0; j < mRtpVerts.size; j++)
+		else
 		{
-			v.Add(mRtpVerts.buffer[j]);
-			u.Add(uvs.buffer[j]);
-			c.Add(cols.buffer[j]);
-			n.Add(mRtpNormal);
-			t.Add(mRtpTan);
+			int j = 0;
+			for (int count2 = mRtpVerts.Count; j < count2; j++)
+			{
+				v.Add(mRtpVerts[j]);
+				u.Add(uvs[j]);
+				c.Add(cols[j]);
+				n.Add(mRtpNormal);
+				t.Add(mRtpTan);
+			}
+		}
+		if (u2 != null)
+		{
+			Vector4 zero = Vector4.zero;
+			int k = 0;
+			for (int count3 = verts.Count; k < count3; k++)
+			{
+				zero.x = verts[k].x;
+				zero.y = verts[k].y;
+				u2.Add(zero);
+			}
+		}
+		if (onCustomWrite != null)
+		{
+			onCustomWrite(v, u, c, n, t, u2);
 		}
 	}
 }

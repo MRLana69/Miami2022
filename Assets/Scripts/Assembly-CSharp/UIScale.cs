@@ -6,7 +6,7 @@ public class UIScale : MonoBehaviour
 
 	private void Start()
 	{
-		if (DeviceInfo.formFactor == DeviceInfo.FormFactor.iPad)
+		if (DeviceInfo.Instance.formFactor == DeviceInfo.FormFactor.iPad)
 		{
 			base.transform.localScale = new Vector3(iPadSize.x, iPadSize.y, base.transform.localScale.z);
 		}

@@ -1,36 +1,29 @@
+using System;
 using UnityEngine;
 
+[Serializable]
 public class SmoothDampFloat
 {
-	private float smoothTime;
+	[SerializeField]
+	private float _target;
 
-	private float value;
+	[SerializeField]
+	private float _smoothTime;
 
+	private float _value;
+
+	[HideInInspector]
 	public float valueSpeed;
-
-	private float target;
 
 	public float Target
 	{
 		get
 		{
-			return target;
+			return _target;
 		}
 		set
 		{
-			target = value;
-		}
-	}
-
-	public float Value
-	{
-		get
-		{
-			return value;
-		}
-		set
-		{
-			this.value = value;
+			_target = value;
 		}
 	}
 
@@ -38,27 +31,44 @@ public class SmoothDampFloat
 	{
 		get
 		{
-			return smoothTime;
+			return _smoothTime;
 		}
 		set
 		{
-			smoothTime = value;
+			_smoothTime = value;
+		}
+	}
+
+	public float Value
+	{
+		get
+		{
+			return _value;
+		}
+		set
+		{
+			_value = value;
 		}
 	}
 
 	public SmoothDampFloat(float value, float smoothTime)
 	{
-		this.smoothTime = smoothTime;
-		this.value = value;
-		target = value;
+		_smoothTime = smoothTime;
+		_value = value;
+		_target = value;
 	}
 
 	public void Update()
 	{
-		float f = Mathf.SmoothDamp(value, target, ref valueSpeed, smoothTime);
-		if (!float.IsNaN(f))
+		float num = Mathf.SmoothDamp(_value, _target, ref valueSpeed, _smoothTime);
+		if (!float.IsNaN(num))
 		{
-			value = f;
+			_value = num;
 		}
+	}
+
+	public override string ToString()
+	{
+		return string.Format("[SmoothDampFloat: t={0}, v={1}, time={2}]", Target, Value, SmoothTime);
 	}
 }

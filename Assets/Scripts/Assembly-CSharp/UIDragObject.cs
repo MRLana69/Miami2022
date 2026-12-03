@@ -1,7 +1,8 @@
 using UnityEngine;
 
+[ExecuteInEditMode]
 [AddComponentMenu("NGUI/Interaction/Drag Object")]
-public class UIDragObject : IgnoreTimeScale
+public class UIDragObject : MonoBehaviour
 {
 	public enum DragEffect
 	{
@@ -12,76 +13,155 @@ public class UIDragObject : IgnoreTimeScale
 
 	public Transform target;
 
-	public Vector3 scale = Vector3.one;
+	public UIPanel panelRegion;
 
-	public float scrollWheelFactor;
+	public Vector3 scrollMomentum = Vector3.zero;
 
 	public bool restrictWithinPanel;
+
+	public UIRect contentRect;
 
 	public DragEffect dragEffect = DragEffect.MomentumAndSpring;
 
 	public float momentumAmount = 35f;
 
+	[SerializeField]
+	protected Vector3 scale = new Vector3(1f, 1f, 0f);
+
+	[SerializeField]
+	[HideInInspector]
+	private float scrollWheelFactor;
+
 	private Plane mPlane;
+
+	private Vector3 mTargetPos;
 
 	private Vector3 mLastPos;
 
-	private UIPanel mPanel;
-
-	private bool mPressed;
-
 	private Vector3 mMomentum = Vector3.zero;
 
-	private float mScroll;
+	private Vector3 mScroll = Vector3.zero;
 
 	private Bounds mBounds;
 
+	private int mTouchID;
+
+	private bool mStarted;
+
+	private bool mPressed;
+
+	public Vector3 dragMovement
+	{
+		get
+		{
+			return scale;
+		}
+		set
+		{
+			scale = value;
+		}
+	}
+
+	private void OnEnable()
+	{
+		if (scrollWheelFactor != 0f)
+		{
+			scrollMomentum = scale * scrollWheelFactor;
+			scrollWheelFactor = 0f;
+		}
+		if (contentRect == null && target != null && Application.isPlaying)
+		{
+			UIWidget component = target.GetComponent<UIWidget>();
+			if (component != null)
+			{
+				contentRect = component;
+			}
+		}
+		mTargetPos = ((!(target != null)) ? Vector3.zero : target.position);
+	}
+
+	private void OnDisable()
+	{
+		mStarted = false;
+	}
+
 	private void FindPanel()
 	{
-		mPanel = ((!(target != null)) ? null : UIPanel.Find(target.transform, false));
-		if (mPanel == null)
+		panelRegion = ((!(target != null)) ? null : UIPanel.Find(target.transform.parent));
+		if (panelRegion == null)
 		{
 			restrictWithinPanel = false;
 		}
 	}
 
+	private void UpdateBounds()
+	{
+		if ((bool)contentRect)
+		{
+			Transform cachedTransform = panelRegion.cachedTransform;
+			Matrix4x4 worldToLocalMatrix = cachedTransform.worldToLocalMatrix;
+			Vector3[] worldCorners = contentRect.worldCorners;
+			for (int i = 0; i < 4; i++)
+			{
+				worldCorners[i] = worldToLocalMatrix.MultiplyPoint3x4(worldCorners[i]);
+			}
+			mBounds = new Bounds(worldCorners[0], Vector3.zero);
+			for (int j = 1; j < 4; j++)
+			{
+				mBounds.Encapsulate(worldCorners[j]);
+			}
+		}
+		else
+		{
+			mBounds = NGUIMath.CalculateRelativeWidgetBounds(panelRegion.cachedTransform, target);
+		}
+	}
+
 	private void OnPress(bool pressed)
 	{
-		if (!base.enabled || !NGUITools.GetActive(base.gameObject) || !(target != null))
+		if (UICamera.currentTouchID == -2 || UICamera.currentTouchID == -3)
 		{
 			return;
 		}
-		mPressed = pressed;
+		float timeScale = Time.timeScale;
+		if ((timeScale < 0.01f && timeScale != 0f) || !base.enabled || !NGUITools.GetActive(base.gameObject) || !(target != null))
+		{
+			return;
+		}
 		if (pressed)
 		{
-			if (restrictWithinPanel && mPanel == null)
+			if (!mPressed)
 			{
-				FindPanel();
+				mTouchID = UICamera.currentTouchID;
+				mPressed = true;
+				mStarted = false;
+				CancelMovement();
+				if (restrictWithinPanel && panelRegion == null)
+				{
+					FindPanel();
+				}
+				if (restrictWithinPanel)
+				{
+					UpdateBounds();
+				}
+				CancelSpring();
+				Transform transform = UICamera.currentCamera.transform;
+				mPlane = new Plane(((!(panelRegion != null)) ? transform.rotation : panelRegion.cachedTransform.rotation) * Vector3.back, UICamera.lastWorldPosition);
 			}
-			if (restrictWithinPanel)
-			{
-				mBounds = NGUIMath.CalculateRelativeWidgetBounds(mPanel.cachedTransform, target);
-			}
-			mMomentum = Vector3.zero;
-			mScroll = 0f;
-			SpringPosition component = target.GetComponent<SpringPosition>();
-			if (component != null)
-			{
-				component.enabled = false;
-			}
-			mLastPos = UICamera.lastHit.point;
-			Transform transform = UICamera.currentCamera.transform;
-			mPlane = new Plane(((!(mPanel != null)) ? transform.rotation : mPanel.cachedTransform.rotation) * Vector3.back, mLastPos);
 		}
-		else if (restrictWithinPanel && mPanel.clipping != UIDrawCall.Clipping.None && dragEffect == DragEffect.MomentumAndSpring)
+		else if (mPressed && mTouchID == UICamera.currentTouchID)
 		{
-			mPanel.ConstrainTargetToBounds(target, ref mBounds, false);
+			mPressed = false;
+			if (restrictWithinPanel && dragEffect == DragEffect.MomentumAndSpring && panelRegion.ConstrainTargetToBounds(target, ref mBounds, false))
+			{
+				CancelMovement();
+			}
 		}
 	}
 
 	private void OnDrag(Vector2 delta)
 	{
-		if (!base.enabled || !NGUITools.GetActive(base.gameObject) || !(target != null))
+		if (!mPressed || mTouchID != UICamera.currentTouchID || !base.enabled || !NGUITools.GetActive(base.gameObject) || !(target != null))
 		{
 			return;
 		}
@@ -95,6 +175,11 @@ public class UIDragObject : IgnoreTimeScale
 		Vector3 point = ray.GetPoint(enter);
 		Vector3 vector = point - mLastPos;
 		mLastPos = point;
+		if (!mStarted)
+		{
+			mStarted = true;
+			vector = Vector3.zero;
+		}
 		if (vector.x != 0f || vector.y != 0f)
 		{
 			vector = target.InverseTransformDirection(vector);
@@ -105,85 +190,133 @@ public class UIDragObject : IgnoreTimeScale
 		{
 			mMomentum = Vector3.Lerp(mMomentum, mMomentum + vector * (0.01f * momentumAmount), 0.67f);
 		}
+		Vector3 localPosition = target.localPosition;
+		Move(vector);
 		if (restrictWithinPanel)
 		{
-			Vector3 localPosition = target.localPosition;
-			target.position += vector;
 			mBounds.center += target.localPosition - localPosition;
-			if (dragEffect != DragEffect.MomentumAndSpring && mPanel.clipping != UIDrawCall.Clipping.None && mPanel.ConstrainTargetToBounds(target, ref mBounds, true))
+			if (dragEffect != DragEffect.MomentumAndSpring && panelRegion.ConstrainTargetToBounds(target, ref mBounds, true))
 			{
-				mMomentum = Vector3.zero;
-				mScroll = 0f;
+				CancelMovement();
+			}
+		}
+	}
+
+	private void Move(Vector3 worldDelta)
+	{
+		if (panelRegion != null)
+		{
+			mTargetPos += worldDelta;
+			Transform parent = target.parent;
+			Rigidbody component = target.GetComponent<Rigidbody>();
+			if (parent != null)
+			{
+				Vector3 vector = parent.worldToLocalMatrix.MultiplyPoint3x4(mTargetPos);
+				vector.x = Mathf.Round(vector.x);
+				vector.y = Mathf.Round(vector.y);
+				if (component != null)
+				{
+					vector = parent.localToWorldMatrix.MultiplyPoint3x4(vector);
+					component.position = vector;
+				}
+				else
+				{
+					target.localPosition = vector;
+				}
+			}
+			else if (component != null)
+			{
+				component.position = mTargetPos;
+			}
+			else
+			{
+				target.position = mTargetPos;
+			}
+			UIScrollView component2 = panelRegion.GetComponent<UIScrollView>();
+			if (component2 != null)
+			{
+				component2.UpdateScrollbars(true);
 			}
 		}
 		else
 		{
-			target.position += vector;
+			target.position += worldDelta;
 		}
 	}
 
 	private void LateUpdate()
 	{
-		float deltaTime = UpdateRealTimeDelta();
 		if (target == null)
 		{
 			return;
 		}
-		if (mPressed)
+		float deltaTime = RealTime.deltaTime;
+		mMomentum -= mScroll;
+		mScroll = NGUIMath.SpringLerp(mScroll, Vector3.zero, 20f, deltaTime);
+		if (mMomentum.magnitude < 0.0001f)
 		{
-			SpringPosition component = target.GetComponent<SpringPosition>();
-			if (component != null)
+			return;
+		}
+		if (!mPressed)
+		{
+			if (panelRegion == null)
 			{
-				component.enabled = false;
+				FindPanel();
 			}
-			mScroll = 0f;
+			Move(NGUIMath.SpringDampen(ref mMomentum, 9f, deltaTime));
+			if (restrictWithinPanel && panelRegion != null)
+			{
+				UpdateBounds();
+				if (panelRegion.ConstrainTargetToBounds(target, ref mBounds, dragEffect == DragEffect.None))
+				{
+					CancelMovement();
+				}
+				else
+				{
+					CancelSpring();
+				}
+			}
+			NGUIMath.SpringDampen(ref mMomentum, 9f, deltaTime);
+			if (mMomentum.magnitude < 0.0001f)
+			{
+				CancelMovement();
+			}
 		}
 		else
 		{
-			mMomentum += scale * ((0f - mScroll) * 0.05f);
-			mScroll = NGUIMath.SpringLerp(mScroll, 0f, 20f, deltaTime);
-			if (mMomentum.magnitude > 0.0001f)
-			{
-				if (mPanel == null)
-				{
-					FindPanel();
-				}
-				if (mPanel != null)
-				{
-					target.position += NGUIMath.SpringDampen(ref mMomentum, 9f, deltaTime);
-					if (!restrictWithinPanel || mPanel.clipping == UIDrawCall.Clipping.None)
-					{
-						return;
-					}
-					mBounds = NGUIMath.CalculateRelativeWidgetBounds(mPanel.cachedTransform, target);
-					if (!mPanel.ConstrainTargetToBounds(target, ref mBounds, dragEffect == DragEffect.None))
-					{
-						SpringPosition component2 = target.GetComponent<SpringPosition>();
-						if (component2 != null)
-						{
-							component2.enabled = false;
-						}
-					}
-					return;
-				}
-			}
-			else
-			{
-				mScroll = 0f;
-			}
+			NGUIMath.SpringDampen(ref mMomentum, 9f, deltaTime);
 		}
-		NGUIMath.SpringDampen(ref mMomentum, 9f, deltaTime);
+	}
+
+	public void CancelMovement()
+	{
+		if (target != null)
+		{
+			Vector3 localPosition = target.localPosition;
+			localPosition.x = Mathf.RoundToInt(localPosition.x);
+			localPosition.y = Mathf.RoundToInt(localPosition.y);
+			localPosition.z = Mathf.RoundToInt(localPosition.z);
+			target.localPosition = localPosition;
+		}
+		mTargetPos = ((!(target != null)) ? Vector3.zero : target.position);
+		mMomentum = Vector3.zero;
+		mScroll = Vector3.zero;
+	}
+
+	public void CancelSpring()
+	{
+		SpringPosition component = target.GetComponent<SpringPosition>();
+		if (component != null)
+		{
+			component.enabled = false;
+		}
 	}
 
 	private void OnScroll(float delta)
 	{
 		if (base.enabled && NGUITools.GetActive(base.gameObject))
 		{
-			if (Mathf.Sign(mScroll) != Mathf.Sign(delta))
-			{
-				mScroll = 0f;
-			}
-			mScroll += delta * scrollWheelFactor;
+			mScroll -= scrollMomentum * (delta * 0.05f);
 		}
 	}
 }

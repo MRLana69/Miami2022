@@ -1,4 +1,5 @@
 using System.Collections;
+using Info;
 using UnityEngine;
 
 public class ScoreCounterSoundPlayer : MonoBehaviour
@@ -26,11 +27,14 @@ public class ScoreCounterSoundPlayer : MonoBehaviour
 
 	public void PlayCoinSound(float countFactor)
 	{
-		count = countFactor;
-		if (!playScore)
+		if (Settings.optionSfx)
 		{
-			playScore = true;
-			StartCoroutine(ScoreSoundTimer());
+			count = countFactor;
+			if (!playScore)
+			{
+				playScore = true;
+				StartCoroutine(ScoreSoundTimer());
+			}
 		}
 	}
 

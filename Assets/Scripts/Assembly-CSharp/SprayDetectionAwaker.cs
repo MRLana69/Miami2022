@@ -1,21 +1,17 @@
-using System;
 using UnityEngine;
 
 public class SprayDetectionAwaker : MonoBehaviour
 {
-	public RunnerAnimPlayer runnerAnimPlayer;
+	private RunnerAnimPlayer _runnerAnimPlayer;
 
-	private void Awake()
+	private void Start()
 	{
-		if (UIScreenController.isInstanced)
-		{
-			UIScreenController instance = UIScreenController.Instance;
-			instance.OnChangedScreen = (Action<string>)Delegate.Combine(instance.OnChangedScreen, new Action<string>(CheckScreen));
-		}
+		_runnerAnimPlayer = Utils.FindObject<RunnerAnimPlayer>();
+		UIScreenController.OnChangedScreen += CheckScreen;
 	}
 
 	private void CheckScreen(string screenName)
 	{
-		runnerAnimPlayer.PlayOrMutePaintSound(screenName == "FrontUI");
+		_runnerAnimPlayer.PlayOrMutePaintSound(screenName == "FrontScreen");
 	}
 }

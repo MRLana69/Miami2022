@@ -1,87 +1,165 @@
+using System;
 using System.Collections;
+using Info;
+using SYBO.Common;
+using SYBO.Components.Utilities;
+using SYBO.Subway;
+using SYBO.Subway.Characters;
+using SYBO.Subway.Coins;
 using UnityEngine;
 
 public class CoinMagnet : CharacterModifier
 {
-	public OnTriggerObject coinMagnetCollider;
+	private const int CoinMagnetAnimationLayer = 4;
 
-	public float pullSpeed = 150f;
+	private const float CoinMagnetAnimationWeight = 0.9f;
 
-	public GameObject powerupMesh;
-
-	private CharacterController characterController;
-
-	private Animation characterAnimation;
+	private const string AnimationNameHoldMagnet = "hold_magnet";
 
 	private Character character;
 
+	private CollisionNotifier coinMagnetCollisionNotifier;
+
+	private CharacterRendering characterRendering;
+
+	private Collider coinMagnetCollider;
+
 	private Transform coinEFX;
 
-	public Transform shoulder;
+	[SerializeField]
+	private float pullSpeed = 150f;
 
-	private Game game;
+	[SerializeField]
+	private AudioClipInfo powerDownSound;
 
-	public AudioStateLoop audioStateLoop;
+	private static CoinMagnet instance;
 
-	public AudioClipInfo powerDownSound;
+	public bool IsActive { get; private set; }
 
-	public ActivePowerup Powerup;
+	public static CoinMagnet Instance
+	{
+		get
+		{
+			return instance ?? (instance = UnityEngine.Object.FindObjectOfType(typeof(CoinMagnet)) as CoinMagnet);
+		}
+	}
 
-	private void Awake()
+	private AnimationState CoinMagnetAnimationState
+	{
+		get
+		{
+			return characterRendering.CharacterAnimation["hold_magnet"];
+		}
+	}
+
+	public void Awake()
+	{
+		instance = this;
+	}
+
+	public void Initialize()
 	{
 		character = Character.Instance;
-		characterController = character.characterController;
 		coinEFX = character.CharacterPickupParticleSystem.CoinEFX.transform;
-		characterAnimation = character.characterAnimation;
-		characterAnimation["hold_magnet"].AddMixingTransform(shoulder);
-		characterAnimation["hold_magnet"].layer = 3;
-		characterAnimation["hold_magnet"].weight = 0.9f;
-		characterAnimation["hold_magnet"].enabled = false;
-		game = Game.Instance;
+		characterRendering = CharacterRendering.Instance;
+		coinMagnetCollisionNotifier = character.CoinMagnetCollider;
+		coinMagnetCollisionNotifier.TriggerEnter += CoinHit;
+		coinMagnetCollider = coinMagnetCollisionNotifier.GetComponent<Collider>();
+		character.OnResetTeleportFX += OnResetTeleportFX;
+		CharacterRendering obj = characterRendering;
+		obj.OnExtraTeleboardEffectEnd = (Action)Delegate.Combine(obj.OnExtraTeleboardEffectEnd, new Action(OnResetTeleportFX));
+		CharacterRendering obj2 = characterRendering;
+		obj2.OnResetCharacterTeleportFX = (Action)Delegate.Combine(obj2.OnResetCharacterTeleportFX, new Action(OnResetTeleportFX));
+		SetUpHoldAnimation();
+		Game.Instance.OnCharacterModelRecreated += Game_OnCharacterModelRecreated;
+	}
+
+	private void SetUpHoldAnimation()
+	{
+		CoinMagnetAnimationState.AddMixingTransform(characterRendering.CharacterModel.ShoulderTransform);
+		CoinMagnetAnimationState.layer = 4;
+		CoinMagnetAnimationState.weight = 0.9f;
+		CoinMagnetAnimationState.enabled = false;
+	}
+
+	private void OnDestroy()
+	{
+		Game.Instance.OnCharacterModelRecreated -= Game_OnCharacterModelRecreated;
+		if (coinMagnetCollisionNotifier != null)
+		{
+			coinMagnetCollisionNotifier.TriggerEnter -= CoinHit;
+		}
+		if (character != null)
+		{
+			character.OnResetTeleportFX -= OnResetTeleportFX;
+		}
+	}
+
+	private void OnResetTeleportFX()
+	{
+		if (IsActive)
+		{
+			PlayCoinMagnetAnimation();
+		}
+	}
+
+	private void Game_OnCharacterModelRecreated()
+	{
+		SetUpHoldAnimation();
 	}
 
 	public override void Reset()
 	{
-		Paused = false;
+		base.Reset();
+		EndCoinMagnetLogic();
+	}
+
+	private void PlayCoinMagnetAnimation()
+	{
+		CoinMagnetAnimationState.enabled = true;
+		characterRendering.CharacterAnimation.Play("hold_magnet");
 	}
 
 	public override IEnumerator Begin()
 	{
-		GameStats.Instance.pickedUpPowerups++;
-		Paused = false;
-		audioStateLoop.ChangeLoop(AudioState.Magnet);
-		character.Stumble = false;
-		powerupMesh.active = true;
-		characterAnimation["hold_magnet"].enabled = true;
-		characterAnimation.Play("hold_magnet");
-		Powerup = GameStats.Instance.TriggerPowerup(PowerupType.coinmagnet);
-		coinMagnetCollider.OnEnter = CoinHit;
-		coinMagnetCollider.GetComponent<Collider>().enabled = true;
+		if (character == null)
+		{
+			Initialize();
+		}
+		characterRendering.CharacterModel.MeshCoinMagnet.enabled = true;
+		GameStats.Instance.PickedUpPowerupsIncrement();
+		base.Paused = false;
+		SingletonMonoBehaviour<AudioStateLoop>.Instance.ChangeLoop(AudioState.Magnet);
+		if (character.IsStumbling)
+		{
+			character.StopStumble();
+		}
+		IsActive = true;
 		base.enabled = true;
+		PlayCoinMagnetAnimation();
+		base.Powerup = GameStats.Instance.TriggerPowerup(UpgradeType.coinmagnet);
+		coinMagnetCollider.enabled = true;
 		stop = StopSignal.DONT_STOP;
-		while (Powerup.timeLeft > 0f && stop == StopSignal.DONT_STOP)
+		while (base.Powerup.timeLeft > 0f && stop == StopSignal.DONT_STOP)
 		{
-			coinEFX.position = powerupMesh.transform.position;
-			yield return 0;
+			coinEFX.position = characterRendering.CharacterModel.MeshCoinMagnet.transform.position;
+			yield return null;
 		}
-		coinMagnetCollider.GetComponent<Collider>().enabled = false;
-		base.enabled = false;
-		powerupMesh.active = false;
-		coinEFX.localPosition = CharacterPickupParticles.coinEfxOffset;
-		characterAnimation["hold_magnet"].enabled = false;
-		audioStateLoop.ChangeLoop(AudioState.MagnetStop);
-		if (Powerup.timeLeft <= 0f)
-		{
-			So.Instance.playSound(powerDownSound);
-		}
+		EndCoinMagnetLogic();
 	}
 
-	public void Update()
+	private void EndCoinMagnetLogic()
 	{
-		if (Input.GetKeyDown(KeyCode.B))
+		coinMagnetCollider.enabled = false;
+		IsActive = false;
+		base.enabled = false;
+		characterRendering.CharacterModel.MeshCoinMagnet.enabled = false;
+		coinEFX.localPosition = CharacterPickupParticles.coinEfxOffset;
+		CoinMagnetAnimationState.enabled = false;
+		SingletonMonoBehaviour<AudioStateLoop>.Instance.ChangeLoop(AudioState.MagnetStop);
+		if (base.Powerup.timeLeft <= 0f)
 		{
-			MonoBehaviour.print("STOP");
-			stop = StopSignal.STOP;
+			So.Instance.playSound(powerDownSound);
 		}
 	}
 
@@ -90,22 +168,12 @@ public class CoinMagnet : CharacterModifier
 		Coin component = collider.GetComponent<Coin>();
 		if (component != null)
 		{
-			component.GetComponent<Collider>().enabled = false;
-			StartCoroutine(Pull(component));
+			bool flag = character.TransformPosition.y >= 70f;
+			bool flag2 = component.transform.position.y >= 70f;
+			if (component != null && flag == flag2)
+			{
+				component.MoveToMagnet(pullSpeed);
+			}
 		}
-	}
-
-	private IEnumerator Pull(Coin coin)
-	{
-		Transform pivot = coin.pivot.transform;
-		Vector3 position = pivot.position;
-		float distance = (position - characterController.transform.position).magnitude;
-		yield return StartCoroutine(pTween.To(distance / (pullSpeed * game.NormalizedGameSpeed), delegate(float t)
-		{
-			pivot.position = Vector3.Lerp(position, powerupMesh.transform.position, t * t);
-		}));
-		Pickup pickup = coin.GetComponent<Pickup>();
-		character.NotifyPickup(pickup);
-		GameStats.Instance.coinsCoinMagnet++;
 	}
 }

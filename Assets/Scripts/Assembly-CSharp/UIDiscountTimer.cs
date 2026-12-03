@@ -1,4 +1,6 @@
 using System;
+using InApp;
+using Kiloo;
 using UnityEngine;
 
 public class UIDiscountTimer : MonoBehaviour
@@ -18,16 +20,24 @@ public class UIDiscountTimer : MonoBehaviour
 
 	private void OnEnable()
 	{
-		endTimeDouble = OnlineSettings.instance.GetValue("discount_end_time", 0);
+		endTimeDouble = InAppManager.GetDiscountEndTime();
 		endTime = new DateTime(1970, 1, 1, 0, 0, 0, 0).AddSeconds(endTimeDouble);
 	}
 
 	private void Update()
 	{
-		timeLeft = endTime - DateTime.UtcNow;
+		timeLeft = endTime - CDateTime.UtcNow;
 		if (0 < timeLeft.Ticks)
 		{
-			_timerLabel.text = string.Format("{0:0} day{1} {2:00}:{3:00}:{4:00}", timeLeft.Days, (timeLeft.Days != 1) ? "s" : string.Empty, timeLeft.Hours, timeLeft.Minutes, timeLeft.Seconds);
+			if (timeLeft.Days > 0)
+			{
+				string key = ((timeLeft.Days != 1) ? "TIME_LEFT_DAYS_PLURAL" : "TIME_LEFT_DAYS_SINGULAR");
+				_timerLabel.text = string.Format(Strings.Get(key), timeLeft.Days, timeLeft.Hours, timeLeft.Minutes, timeLeft.Seconds);
+			}
+			else
+			{
+				_timerLabel.text = string.Format(Strings.Get("TIME_LEFT_HOURS"), timeLeft.Hours, timeLeft.Minutes, timeLeft.Seconds);
+			}
 		}
 		else
 		{

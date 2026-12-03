@@ -1,7 +1,13 @@
 using System.Collections;
+using Info;
+using Kiloo.Common.Plugins.DeviceUtility;
+using Missions;
+using SYBO.Components.Utilities;
+using SYBO.Subway;
+using SYBO.Subway.Themes;
 using UnityEngine;
 
-public class AudioStateLoop : MonoBehaviour
+public class AudioStateLoop : SingletonMonoBehaviour<AudioStateLoop>
 {
 	public AudioSource musicPlayer;
 
@@ -33,13 +39,45 @@ public class AudioStateLoop : MonoBehaviour
 
 	public float mysteryVolume = 1f;
 
+	public AudioClip mysteryRewardShowSound;
+
+	public float mysteryRewardVolume = 1f;
+
+	public AudioClip celebrationTapSound;
+
+	public float celebrationTapVolume = 1f;
+
+	public AudioClip unlockSound;
+
+	public float unlockSoundVolume = 1f;
+
+	public AudioClip reviveSound;
+
+	public float reviveVolume = 1f;
+
+	public float revivePauseTime = 1f;
+
+	public float reviveFadeUpTime = 2f;
+
 	private AudioSource jetpackSource;
 
 	private AudioSource magnetSource;
 
 	private AudioSource mysterySource;
 
+	private AudioSource mysteryRewardSource;
+
+	private AudioSource celebrationTapSource;
+
+	private AudioSource reviveSource;
+
+	private AudioSource unlockSource;
+
 	private bool hasPlayedIntro;
+
+	private bool _resumeJetpackOnUnpause;
+
+	private bool _resumeCoinMagnetOnUnpause;
 
 	public float fadeDownTime = 0.5f;
 
@@ -47,8 +85,9 @@ public class AudioStateLoop : MonoBehaviour
 
 	public float fadeUpTime = 4f;
 
-	private void Awake()
+	protected override void SubclassInitialize()
 	{
+		base.SubclassInitialize();
 		jetpackSource = base.gameObject.AddComponent<AudioSource>();
 		jetpackSource.clip = jetpackLoop;
 		jetpackSource.volume = jetpackVolume;
@@ -62,34 +101,189 @@ public class AudioStateLoop : MonoBehaviour
 		mysterySource = base.gameObject.AddComponent<AudioSource>();
 		mysterySource.clip = mysteryBoxOpenSound;
 		mysterySource.volume = mysteryVolume;
-		magnetSource.playOnAwake = false;
+		mysterySource.playOnAwake = false;
+		celebrationTapSource = base.gameObject.AddComponent<AudioSource>();
+		celebrationTapSource.clip = celebrationTapSound;
+		celebrationTapSource.volume = celebrationTapVolume;
+		celebrationTapSource.playOnAwake = false;
+		mysteryRewardSource = base.gameObject.AddComponent<AudioSource>();
+		mysteryRewardSource.clip = mysteryRewardShowSound;
+		mysteryRewardSource.volume = mysteryRewardVolume;
+		mysteryRewardSource.playOnAwake = false;
+		unlockSource = base.gameObject.AddComponent<AudioSource>();
+		unlockSource.clip = unlockSound;
+		unlockSource.volume = unlockSoundVolume;
+		unlockSource.playOnAwake = false;
+		reviveSource = base.gameObject.AddComponent<AudioSource>();
+		reviveSource.clip = reviveSound;
+		reviveSource.volume = reviveVolume;
+		reviveSource.playOnAwake = false;
 		musicVolume = ingameMusicVolume;
 		UpdateMusicPlayer();
+		SetGameSoundVolume();
 		musicPlayer.bypassEffects = true;
-		musicPlayer.Play();
+		Game.Instance.OnPauseChange += OnPauseChange;
+		Settings.onMusicSettingsChanged += OnMusicSettingChanged;
+		Settings.onSfxSettingChanged += OnSfxSettingChanged;
+		ThemeManager.Instance.ThemeChanged += OnThemeChanged;
+	}
+
+	protected void Start()
+	{
+		OnMusicSettingChanged();
+		OnSfxSettingChanged();
+	}
+
+	private void OnPauseChange(bool isPaused)
+	{
+		if (isPaused)
+		{
+			if (jetpackSource.isPlaying)
+			{
+				_resumeJetpackOnUnpause = true;
+				jetpackSource.Pause();
+			}
+			if (magnetSource.isPlaying)
+			{
+				_resumeCoinMagnetOnUnpause = true;
+				magnetSource.Pause();
+			}
+			return;
+		}
+		if (MissionsManager.Instance.inRun)
+		{
+			if (_resumeJetpackOnUnpause)
+			{
+				jetpackSource.UnPause();
+			}
+			if (_resumeCoinMagnetOnUnpause)
+			{
+				magnetSource.UnPause();
+			}
+		}
+		_resumeJetpackOnUnpause = false;
+		_resumeCoinMagnetOnUnpause = false;
+	}
+
+	private void OnThemeChanged(Theme theme)
+	{
+		musicPlayer.clip = theme.GameMusic;
+	}
+
+	private void OnMusicSettingChanged()
+	{
+		OnThemeChanged(ThemeManager.Instance.Theme);
+		if (Settings.optionMusic)
+		{
+			musicPlayer.Play();
+		}
+		else
+		{
+			musicPlayer.Pause();
+		}
+	}
+
+	public void ForceStopMusic()
+	{
+		musicPlayer.Pause();
+	}
+
+	private void OnSfxSettingChanged()
+	{
+		if (Settings.optionSfx)
+		{
+			jetpackSource.volume = jetpackVolume;
+			magnetSource.volume = magnetVolume;
+		}
+		else
+		{
+			jetpackSource.volume = 0f;
+			magnetSource.volume = 0f;
+		}
 	}
 
 	private void UpdateMusicPlayer()
 	{
-		musicPlayer.volume = ((!isOtherAudioPlaying) ? musicVolume : 0f);
+		musicPlayer.volume = musicVolume;
+	}
+
+	private void SetGameSoundVolume()
+	{
+		if (Settings.anySoundEnabled)
+		{
+			isOtherAudioPlaying = DeviceUtility.GetIOSOtherAudioPlaying();
+			if (isOtherAudioPlaying)
+			{
+				Settings.DisableAllSoundOptions();
+			}
+		}
 	}
 
 	public void OnApplicationPause(bool pause)
 	{
 		if (!pause)
 		{
-			isOtherAudioPlaying = DeviceUtility.IsOtherAudioPlaying();
-			UpdateMusicPlayer();
+			StartCoroutine(ResumeSoundAfterFrames(1));
 		}
 	}
 
-	public void PlayMysteryBoxOpenSound()
+	private IEnumerator ResumeSoundAfterFrames(int frames)
 	{
-		mysterySource.Play();
-		StartCoroutine(MusicFader());
+		int index = 0;
+		while (index < frames)
+		{
+			index++;
+			yield return null;
+		}
+		SetGameSoundVolume();
 	}
 
-	private IEnumerator MusicFader()
+	public void PlayCelebrationOpenSound()
+	{
+		if (Settings.optionSfx)
+		{
+			mysterySource.Play();
+			StartCoroutine(MusicFader(fadeUpTime, pauseTime));
+		}
+	}
+
+	public void PlayRewardMysterySound()
+	{
+		if (Settings.optionSfx)
+		{
+			mysteryRewardSource.Play();
+			StartCoroutine(MusicFader(fadeUpTime, pauseTime));
+		}
+	}
+
+	public void PlayCelebrationTapSound()
+	{
+		if (Settings.optionSfx)
+		{
+			celebrationTapSource.Play();
+			StartCoroutine(MusicFader(fadeUpTime, pauseTime));
+		}
+	}
+
+	public void PlayUnlockSound()
+	{
+		if (Settings.optionSfx)
+		{
+			unlockSource.Play();
+			StartCoroutine(MusicFader(fadeUpTime, pauseTime));
+		}
+	}
+
+	public void PlayReviveSound()
+	{
+		if (Settings.optionSfx)
+		{
+			reviveSource.Play();
+			StartCoroutine(MusicFader(reviveFadeUpTime, revivePauseTime));
+		}
+	}
+
+	private IEnumerator MusicFader(float timeFadeUp, float timePauseTime)
 	{
 		float counter = 0f;
 		float startFade = musicVolume;
@@ -99,19 +293,19 @@ public class AudioStateLoop : MonoBehaviour
 			musicVolume = Mathf.Lerp(startFade, 0f, counter);
 			UpdateMusicPlayer();
 			counter += Time.deltaTime * fadeSpeed;
-			yield return 0;
+			yield return null;
 		}
 		musicVolume = 0f;
 		UpdateMusicPlayer();
-		yield return new WaitForSeconds(pauseTime);
+		yield return new WaitForSeconds(timePauseTime);
 		counter = 0f;
-		fadeSpeed = 1f / fadeUpTime;
+		fadeSpeed = 1f / timeFadeUp;
 		while (counter < 1f)
 		{
 			musicVolume = Mathf.Lerp(0f, menuMusicVolume, counter);
 			UpdateMusicPlayer();
 			counter += Time.deltaTime * fadeSpeed;
-			yield return 0;
+			yield return null;
 		}
 		musicVolume = menuMusicVolume;
 		UpdateMusicPlayer();

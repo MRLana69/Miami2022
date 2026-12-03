@@ -1,17 +1,30 @@
+using Info;
+using UI.MessageCenter;
+
 public class DescriptionButtonHelper : UIBasicButton
 {
+	private UpgradeType _type;
+
+	public void Init(UpgradeType type)
+	{
+		_type = type;
+	}
+
 	protected override void Send()
 	{
-		if (UIScreenController.Instance.GetCurrentPopupName() == "UpgradesUI_quick")
+		if (_type == UpgradeType.mysterybox)
 		{
-			UIScreenController.Instance.ClosePopup();
-			UIScreenController.Instance.QueuePopup("PrizeMBPopup");
-			Flurry.LogEventWithAParameter("Mysterybox view prices", "Screen Name", "QuickBoost");
+			bool flag = UIScreenController.Instance.GetCurrentPopupName() == "UpgradePopup";
+			UIScreenController.Instance.PushPopup("PrizeMBPopup");
+			string argValue = ((!flag) ? "Boost" : "QuickBoost");
+			Flurry.LogEventWithAParameter("Mysterybox view prices", "Screen Name", argValue);
 		}
-		else
+		else if (_type == UpgradeType.tokenmysterybox)
 		{
-			UIScreenController.Instance.QueuePopup("PrizeMBPopup");
-			Flurry.LogEventWithAParameter("Mysterybox view prices", "Screen Name", "Boost");
+			string currentPopupName = UIScreenController.Instance.GetCurrentPopupName();
+			string argValue2 = ((currentPopupName == "UpgradePopup") ? "QuickBoostPopup" : ((!(currentPopupName == "CelebrationPopup")) ? "BoostScreen" : "CelebrationPopup"));
+			UIScreenController.Instance.PushPopup("TokenMysteryBoxPrizesPopup");
+			Flurry.LogEventWithAParameter("Character token box view prices", "ScreenName", argValue2);
 		}
 	}
 }

@@ -1,8 +1,11 @@
+using System;
+using System.Collections.Generic;
+using Kiloo.Common.Extensions;
 using UnityEngine;
 
 [ExecuteInEditMode]
-[AddComponentMenu("NGUI/UI/Sprite (Basic)")]
-public class UISprite : UIWidget
+[AddComponentMenu("NGUI/UI/NGUI Sprite")]
+public class UISprite : UIBasicSprite
 {
 	[HideInInspector]
 	[SerializeField]
@@ -12,22 +15,43 @@ public class UISprite : UIWidget
 	[SerializeField]
 	private string mSpriteName;
 
-	protected UIAtlas.Sprite mSprite;
+	[HideInInspector]
+	[SerializeField]
+	private bool mFillCenter = true;
 
-	protected Rect mOuter;
+	[NonSerialized]
+	protected UISpriteData mSprite;
 
-	protected Rect mOuterUV;
-
+	[NonSerialized]
 	private bool mSpriteSet;
 
-	private string mLastName = string.Empty;
-
-	public Rect outerUV
+	public override Texture mainTexture
 	{
 		get
 		{
-			UpdateUVs(false);
-			return mOuterUV;
+			Material material = ((!(mAtlas != null)) ? null : mAtlas.spriteMaterial);
+			return (!(material != null)) ? null : material.mainTexture;
+		}
+		set
+		{
+			base.mainTexture = value;
+		}
+	}
+
+	public override Material material
+	{
+		get
+		{
+			Material material = base.material;
+			if (material != null)
+			{
+				return material;
+			}
+			return (!(mAtlas != null)) ? null : mAtlas.spriteMaterial;
+		}
+		set
+		{
+			base.material = value;
 		}
 	}
 
@@ -41,13 +65,13 @@ public class UISprite : UIWidget
 		{
 			if (mAtlas != value)
 			{
+				RemoveFromPanel();
 				mAtlas = value;
 				mSpriteSet = false;
 				mSprite = null;
-				material = ((!(mAtlas != null)) ? null : mAtlas.spriteMaterial);
 				if (string.IsNullOrEmpty(mSpriteName) && mAtlas != null && mAtlas.spriteList.Count > 0)
 				{
-					sprite = mAtlas.spriteList[0];
+					SetAtlasSprite(mAtlas.spriteList[0]);
 					mSpriteName = mSprite.name;
 				}
 				if (!string.IsNullOrEmpty(mSpriteName))
@@ -55,8 +79,7 @@ public class UISprite : UIWidget
 					string text = mSpriteName;
 					mSpriteName = string.Empty;
 					spriteName = text;
-					mChanged = true;
-					UpdateUVs(true);
+					MarkAsChanged();
 				}
 			}
 		}
@@ -77,6 +100,7 @@ public class UISprite : UIWidget
 					mSpriteName = string.Empty;
 					mSprite = null;
 					mChanged = true;
+					mSpriteSet = false;
 				}
 			}
 			else if (mSpriteName != value)
@@ -84,216 +108,387 @@ public class UISprite : UIWidget
 				mSpriteName = value;
 				mSprite = null;
 				mChanged = true;
-				if (mSprite != null)
-				{
-					UpdateUVs(true);
-				}
+				mSpriteSet = false;
 			}
 		}
 	}
 
-	public UIAtlas.Sprite sprite
+	public bool isValid
 	{
 		get
 		{
-			if (!mSpriteSet)
-			{
-				mSprite = null;
-			}
-			if (mSprite == null && mAtlas != null)
-			{
-				if (!string.IsNullOrEmpty(mSpriteName))
-				{
-					sprite = mAtlas.GetSprite(mSpriteName);
-				}
-				if (mSprite == null && mAtlas.spriteList.Count > 0)
-				{
-					sprite = mAtlas.spriteList[0];
-					mSpriteName = mSprite.name;
-				}
-				if (mSprite != null)
-				{
-					material = mAtlas.spriteMaterial;
-				}
-			}
-			return mSprite;
+			return GetAtlasSprite() != null;
+		}
+	}
+
+	[Obsolete("Use 'centerType' instead")]
+	public bool fillCenter
+	{
+		get
+		{
+			return centerType != AdvancedType.Invisible;
 		}
 		set
 		{
-			mSprite = value;
-			mSpriteSet = true;
-			material = ((mSprite == null || !(mAtlas != null)) ? null : mAtlas.spriteMaterial);
+			if (value != (centerType != AdvancedType.Invisible))
+			{
+				centerType = (value ? AdvancedType.Sliced : AdvancedType.Invisible);
+				MarkAsChanged();
+			}
 		}
 	}
 
-	public override Vector2 pivotOffset
+	public bool applyGradient
 	{
 		get
 		{
-			Vector2 zero = Vector2.zero;
-			if (sprite != null)
+			return mApplyGradient;
+		}
+		set
+		{
+			if (mApplyGradient != value)
 			{
-				Pivot pivot = base.pivot;
-				switch (pivot)
-				{
-				case Pivot.Top:
-				case Pivot.Center:
-				case Pivot.Bottom:
-					zero.x = (-1f - mSprite.paddingRight + mSprite.paddingLeft) * 0.5f;
-					break;
-				case Pivot.TopRight:
-				case Pivot.Right:
-				case Pivot.BottomRight:
-					zero.x = -1f - mSprite.paddingRight;
-					break;
-				default:
-					zero.x = mSprite.paddingLeft;
-					break;
-				}
-				switch (pivot)
-				{
-				case Pivot.Left:
-				case Pivot.Center:
-				case Pivot.Right:
-					zero.y = (1f + mSprite.paddingBottom - mSprite.paddingTop) * 0.5f;
-					break;
-				case Pivot.BottomLeft:
-				case Pivot.Bottom:
-				case Pivot.BottomRight:
-					zero.y = 1f + mSprite.paddingBottom;
-					break;
-				default:
-					zero.y = 0f - mSprite.paddingTop;
-					break;
-				}
+				mApplyGradient = value;
+				MarkAsChanged();
 			}
-			return zero;
 		}
 	}
 
-	public override Material material
+	public Color gradientTop
 	{
 		get
 		{
-			Material material = base.material;
-			if (material == null)
+			return mGradientTop;
+		}
+		set
+		{
+			if (mGradientTop != value)
 			{
-				material = ((!(mAtlas != null)) ? null : mAtlas.spriteMaterial);
-				mSprite = null;
-				this.material = material;
-				if (material != null)
+				mGradientTop = value;
+				if (mApplyGradient)
 				{
-					UpdateUVs(true);
+					MarkAsChanged();
 				}
 			}
-			return material;
 		}
 	}
 
-	public virtual Vector4 border
+	public Color gradientBottom
 	{
 		get
 		{
-			return Vector4.zero;
+			return mGradientBottom;
+		}
+		set
+		{
+			if (mGradientBottom != value)
+			{
+				mGradientBottom = value;
+				if (mApplyGradient)
+				{
+					MarkAsChanged();
+				}
+			}
 		}
 	}
 
-	public virtual void UpdateUVs(bool force)
+	public override Vector4 border
 	{
-		if (sprite == null || (!force && !(mOuter != mSprite.outer)))
+		get
 		{
-			return;
-		}
-		Texture texture = mainTexture;
-		if (texture != null)
-		{
-			mOuter = mSprite.outer;
-			mOuterUV = mOuter;
-			if (mAtlas.coordinates == UIAtlas.Coordinates.Pixels)
+			UISpriteData atlasSprite = GetAtlasSprite();
+			if (atlasSprite == null)
 			{
-				mOuterUV = NGUIMath.ConvertToTexCoords(mOuterUV, texture.width, texture.height);
+				return base.border;
 			}
-			mChanged = true;
+			return new Vector4(atlasSprite.borderLeft, atlasSprite.borderBottom, atlasSprite.borderRight, atlasSprite.borderTop);
+		}
+	}
+
+	protected override Vector4 padding
+	{
+		get
+		{
+			UISpriteData atlasSprite = GetAtlasSprite();
+			Vector4 result = new Vector4(0f, 0f, 0f, 0f);
+			if (atlasSprite != null)
+			{
+				result.x = atlasSprite.paddingLeft;
+				result.y = atlasSprite.paddingBottom;
+				result.z = atlasSprite.paddingRight;
+				result.w = atlasSprite.paddingTop;
+			}
+			return result;
+		}
+	}
+
+	public override float pixelSize
+	{
+		get
+		{
+			return (!(mAtlas != null)) ? 1f : mAtlas.pixelSize;
+		}
+	}
+
+	public override int minWidth
+	{
+		get
+		{
+			if (type == Type.Sliced || type == Type.Advanced)
+			{
+				float num = pixelSize;
+				Vector4 vector = border * pixelSize;
+				int num2 = Mathf.RoundToInt(vector.x + vector.z);
+				UISpriteData atlasSprite = GetAtlasSprite();
+				if (atlasSprite != null)
+				{
+					num2 += Mathf.RoundToInt(num * (float)(atlasSprite.paddingLeft + atlasSprite.paddingRight));
+				}
+				return Mathf.Max(base.minWidth, ((num2 & 1) != 1) ? num2 : (num2 + 1));
+			}
+			return base.minWidth;
+		}
+	}
+
+	public override int minHeight
+	{
+		get
+		{
+			if (type == Type.Sliced || type == Type.Advanced)
+			{
+				float num = pixelSize;
+				Vector4 vector = border * pixelSize;
+				int num2 = Mathf.RoundToInt(vector.y + vector.w);
+				UISpriteData atlasSprite = GetAtlasSprite();
+				if (atlasSprite != null)
+				{
+					num2 += Mathf.RoundToInt(num * (float)(atlasSprite.paddingTop + atlasSprite.paddingBottom));
+				}
+				return Mathf.Max(base.minHeight, ((num2 & 1) != 1) ? num2 : (num2 + 1));
+			}
+			return base.minHeight;
+		}
+	}
+
+	public override Vector4 drawingDimensions
+	{
+		get
+		{
+			Vector2 vector = base.pivotOffset;
+			float num = (0f - vector.x) * (float)mWidth;
+			float num2 = (0f - vector.y) * (float)mHeight;
+			float num3 = num + (float)mWidth;
+			float num4 = num2 + (float)mHeight;
+			if (GetAtlasSprite() != null && mType != Type.Tiled)
+			{
+				int num5 = mSprite.paddingLeft;
+				int num6 = mSprite.paddingBottom;
+				int num7 = mSprite.paddingRight;
+				int num8 = mSprite.paddingTop;
+				if (mType != Type.Simple)
+				{
+					float num9 = pixelSize;
+					if (num9 != 1f)
+					{
+						num5 = Mathf.RoundToInt(num9 * (float)num5);
+						num6 = Mathf.RoundToInt(num9 * (float)num6);
+						num7 = Mathf.RoundToInt(num9 * (float)num7);
+						num8 = Mathf.RoundToInt(num9 * (float)num8);
+					}
+				}
+				int num10 = mSprite.width + num5 + num7;
+				int num11 = mSprite.height + num6 + num8;
+				float num12 = 1f;
+				float num13 = 1f;
+				if (num10 > 0 && num11 > 0 && (mType == Type.Simple || mType == Type.Filled))
+				{
+					if ((num10 & 1) != 0)
+					{
+						num7++;
+					}
+					if ((num11 & 1) != 0)
+					{
+						num8++;
+					}
+					num12 = 1f / (float)num10 * (float)mWidth;
+					num13 = 1f / (float)num11 * (float)mHeight;
+				}
+				if (mFlip == Flip.Horizontally || mFlip == Flip.Both)
+				{
+					num += (float)num7 * num12;
+					num3 -= (float)num5 * num12;
+				}
+				else
+				{
+					num += (float)num5 * num12;
+					num3 -= (float)num7 * num12;
+				}
+				if (mFlip == Flip.Vertically || mFlip == Flip.Both)
+				{
+					num2 += (float)num8 * num13;
+					num4 -= (float)num6 * num13;
+				}
+				else
+				{
+					num2 += (float)num6 * num13;
+					num4 -= (float)num8 * num13;
+				}
+			}
+			Vector4 vector2 = ((!(mAtlas != null)) ? Vector4.zero : (border * pixelSize));
+			float num14 = vector2.x + vector2.z;
+			float num15 = vector2.y + vector2.w;
+			float x = Mathf.Lerp(num, num3 - num14, mDrawRegion.x);
+			float y = Mathf.Lerp(num2, num4 - num15, mDrawRegion.y);
+			float z = Mathf.Lerp(num + num14, num3, mDrawRegion.z);
+			float w = Mathf.Lerp(num2 + num15, num4, mDrawRegion.w);
+			return new Vector4(x, y, z, w);
+		}
+	}
+
+	public override bool premultipliedAlpha
+	{
+		get
+		{
+			return mAtlas != null && mAtlas.premultipliedAlpha;
+		}
+	}
+
+	public UISpriteData GetAtlasSprite()
+	{
+		if (!mSpriteSet)
+		{
+			mSprite = null;
+		}
+		if (mSprite == null && mAtlas != null)
+		{
+			if (!string.IsNullOrEmpty(mSpriteName))
+			{
+				UISpriteData sprite = mAtlas.GetSprite(mSpriteName);
+				if (sprite == null)
+				{
+					return null;
+				}
+				SetAtlasSprite(sprite);
+			}
+			if (mSprite == null && mAtlas.spriteList.Count > 0)
+			{
+				UISpriteData uISpriteData = mAtlas.spriteList[0];
+				if (uISpriteData == null)
+				{
+					return null;
+				}
+				SetAtlasSprite(uISpriteData);
+				if (mSprite == null)
+				{
+					Debug.LogError(mAtlas.name + " seems to have a null sprite!");
+					return null;
+				}
+				mSpriteName = mSprite.name;
+			}
+		}
+		return mSprite;
+	}
+
+	protected void SetAtlasSprite(UISpriteData sp)
+	{
+		mChanged = true;
+		mSpriteSet = true;
+		if (sp != null)
+		{
+			mSprite = sp;
+			mSpriteName = mSprite.name;
+		}
+		else
+		{
+			mSpriteName = ((mSprite == null) ? string.Empty : mSprite.name);
+			mSprite = sp;
 		}
 	}
 
 	public override void MakePixelPerfect()
 	{
-		if (sprite != null)
+		if (!isValid)
+		{
+			return;
+		}
+		base.MakePixelPerfect();
+		if (mType == Type.Tiled)
+		{
+			return;
+		}
+		UISpriteData atlasSprite = GetAtlasSprite();
+		if (atlasSprite != null)
 		{
 			Texture texture = mainTexture;
-			Vector3 localScale = base.cachedTransform.localScale;
-			if (texture != null)
+			if (!(texture == null) && (mType == Type.Simple || mType == Type.Filled || !atlasSprite.hasBorder) && texture != null)
 			{
-				Rect rect = NGUIMath.ConvertToPixels(outerUV, texture.width, texture.height, true);
-				float pixelSize = atlas.pixelSize;
-				localScale.x = Mathf.RoundToInt(rect.width * pixelSize);
-				localScale.y = Mathf.RoundToInt(rect.height * pixelSize);
-				localScale.z = 1f;
-				base.cachedTransform.localScale = localScale;
+				int num = Mathf.RoundToInt(pixelSize * (float)(atlasSprite.width + atlasSprite.paddingLeft + atlasSprite.paddingRight));
+				int num2 = Mathf.RoundToInt(pixelSize * (float)(atlasSprite.height + atlasSprite.paddingTop + atlasSprite.paddingBottom));
+				base.width = num;
+				base.height = num2;
 			}
-			int num = Mathf.RoundToInt(localScale.x * (1f + mSprite.paddingLeft + mSprite.paddingRight));
-			int num2 = Mathf.RoundToInt(localScale.y * (1f + mSprite.paddingTop + mSprite.paddingBottom));
-			Vector3 localPosition = base.cachedTransform.localPosition;
-			localPosition.z = Mathf.RoundToInt(localPosition.z);
-			if (num % 2 == 1 && (base.pivot == Pivot.Top || base.pivot == Pivot.Center || base.pivot == Pivot.Bottom))
-			{
-				localPosition.x = Mathf.Floor(localPosition.x) + 0.5f;
-			}
-			else
-			{
-				localPosition.x = Mathf.Round(localPosition.x);
-			}
-			if (num2 % 2 == 1 && (base.pivot == Pivot.Left || base.pivot == Pivot.Center || base.pivot == Pivot.Right))
-			{
-				localPosition.y = Mathf.Ceil(localPosition.y) - 0.5f;
-			}
-			else
-			{
-				localPosition.y = Mathf.Round(localPosition.y);
-			}
-			base.cachedTransform.localPosition = localPosition;
 		}
 	}
 
-	protected override void OnStart()
+	protected override void OnInit()
 	{
-		if (mAtlas != null)
+		if (!mFillCenter)
 		{
-			UpdateUVs(true);
+			mFillCenter = true;
+			centerType = AdvancedType.Invisible;
 		}
+		base.OnInit();
 	}
 
-	public override bool OnUpdate()
+	protected override void OnUpdate()
 	{
-		if (mLastName != mSpriteName)
+		base.OnUpdate();
+		if (mChanged || !mSpriteSet)
 		{
+			mSpriteSet = true;
 			mSprite = null;
 			mChanged = true;
-			mLastName = mSpriteName;
-			UpdateUVs(false);
-			return true;
 		}
-		UpdateUVs(false);
-		return false;
 	}
 
-	public override void OnFill(BetterList<Vector3> verts, BetterList<Vector2> uvs, BetterList<Color32> cols)
+	public override void OnFill(List<Vector3> verts, List<Vector2> uvs, List<Color> cols)
 	{
-		Vector2 item = new Vector2(mOuterUV.xMin, mOuterUV.yMin);
-		Vector2 item2 = new Vector2(mOuterUV.xMax, mOuterUV.yMax);
-		verts.Add(new Vector3(1f, 0f, 0f));
-		verts.Add(new Vector3(1f, -1f, 0f));
-		verts.Add(new Vector3(0f, -1f, 0f));
-		verts.Add(new Vector3(0f, 0f, 0f));
-		uvs.Add(item2);
-		uvs.Add(new Vector2(item2.x, item.y));
-		uvs.Add(item);
-		uvs.Add(new Vector2(item.x, item2.y));
-		Color32 item3 = base.color;
-		cols.Add(item3);
-		cols.Add(item3);
-		cols.Add(item3);
-		cols.Add(item3);
+		Texture texture = mainTexture;
+		if (texture == null)
+		{
+			return;
+		}
+		if (mSprite == null)
+		{
+			mSprite = atlas.GetSprite(spriteName);
+		}
+		if (mSprite != null)
+		{
+			Rect rect = new Rect(mSprite.x, mSprite.y, mSprite.width, mSprite.height);
+			Rect rect2 = new Rect(mSprite.x + mSprite.borderLeft, mSprite.y + mSprite.borderTop, mSprite.width - mSprite.borderLeft - mSprite.borderRight, mSprite.height - mSprite.borderBottom - mSprite.borderTop);
+			rect = NGUIMath.ConvertToTexCoords(rect, texture.width, texture.height);
+			rect2 = NGUIMath.ConvertToTexCoords(rect2, texture.width, texture.height);
+			int count = verts.Count;
+			Fill(verts, uvs, cols, rect, rect2);
+			if (onPostFill != null)
+			{
+				onPostFill(this, count, verts, uvs, cols);
+			}
+		}
+	}
+
+	[ContextMenu("Create and fill UITexture data")]
+	private void CreateUITexture()
+	{
+		UITexture orAdd = base.gameObject.GetOrAdd<UITexture>();
+		orAdd.SetPixelSize(0.5f);
+		orAdd.rawPivot = base.pivot;
+		orAdd.height = base.height;
+		orAdd.width = base.width;
+		orAdd.color = base.color;
+		orAdd.gradientTop = gradientTop;
+		orAdd.gradientBottom = gradientBottom;
+		orAdd.depth = base.depth;
+		base.enabled = false;
 	}
 }

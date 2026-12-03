@@ -5,7 +5,7 @@ using UnityEngine;
 public class RandomizeOffset : MonoBehaviour
 {
 	[Serializable]
-	public class RandomOffsets
+	public class RandomOffsetsData
 	{
 		public bool left = true;
 
@@ -14,29 +14,52 @@ public class RandomizeOffset : MonoBehaviour
 		public bool right = true;
 	}
 
-	public RandomOffsets randomOffsets;
+	[SerializeField]
+	private RandomOffsetsData randomOffsets;
+
+	public static readonly string RandomOffsetsFieldName = "randomOffsets";
+
+	private List<float> _offsets = new List<float>(3);
+
+	public RandomOffsetsData RandomOffsets
+	{
+		get
+		{
+			return randomOffsets;
+		}
+	}
+
+	private void OnEnable()
+	{
+		ChooseRandomOffset();
+	}
 
 	public void ChooseRandomOffset()
 	{
-		List<float> list = new List<float>();
+		_offsets.Clear();
 		if (randomOffsets.left)
 		{
-			list.Add(-20f);
+			_offsets.Add(-20f);
 		}
 		if (randomOffsets.mid)
 		{
-			list.Add(0f);
+			_offsets.Add(0f);
 		}
 		if (randomOffsets.right)
 		{
-			list.Add(20f);
+			_offsets.Add(20f);
 		}
-		float[] array = list.ToArray();
-		if (array.Length > 0)
+		if (0 < _offsets.Count)
 		{
 			Vector3 localPosition = base.transform.localPosition;
-			localPosition.x = array[UnityEngine.Random.Range(0, array.Length)];
+			localPosition.x = _offsets[UnityEngine.Random.Range(0, _offsets.Count)];
 			base.transform.localPosition = localPosition;
 		}
+	}
+
+	public void SetRandomOffsetsData(RandomOffsetsData newRandomOffsetsData)
+	{
+		randomOffsets = newRandomOffsetsData;
+		ChooseRandomOffset();
 	}
 }

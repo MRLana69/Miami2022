@@ -1,44 +1,86 @@
+using SYBO.Common.Utilities;
 using UnityEngine;
 
 public class AvatarEyeAnimation : MonoBehaviour
 {
-	public bool animate;
+	[SerializeField]
+	private float blinkTime = 0.15f;
 
-	public Renderer closedEyes;
+	[SerializeField]
+	private float blinkWaitTimeMax = 5.7f;
 
-	public float blinkTime = 0.1f;
+	[SerializeField]
+	private float blinkWaitTimeMin = 0.4f;
 
-	public float blinkWaitTimeMax = 5.7f;
+	[SerializeField]
+	private float shiftEyeHorizontalLimit = 0.5f;
 
-	public float blinkWaitTimeMin = 0.6f;
+	[SerializeField]
+	private float shiftEyeVerticalLimit = 0.5f;
+
+	[SerializeField]
+	private float shiftEyeHorizontalMultiplier = 0.1f;
+
+	[SerializeField]
+	private float shiftEyeVerticalMultiplier = 0.1f;
+
+	[SerializeField]
+	private Transform headboneTransform;
+
+	[SerializeField]
+	private GameObject testTargetPoint;
+
+	[SerializeField]
+	private Vector2 maxLookOffset = new Vector2(25f, 20f);
+
+	[SerializeField]
+	private GameObject targetPosition;
+
+	[SerializeField]
+	private Vector3 popupMenuFocusPointOffset = new Vector3(-40f, -80f, -200f);
+
+	[SerializeField]
+	private Vector3 characterMenuFocusPointOffset = new Vector3(40f, -65f, -200f);
+
+	[SerializeField]
+	private Vector3 boardMenuFocusPointOffset = new Vector3(40f, -90f, -200f);
+
+	[SerializeField]
+	private Vector3 duelsScreenFocusPointOffset = new Vector3(10f, -80f, -200f);
+
+	[SerializeField]
+	private float timeToMoveFocus = 0.04f;
+
+	[SerializeField]
+	private float timeBetweenFocusShiftMax = 1f;
+
+	[SerializeField]
+	private float timeBetweenFocusShiftMin = 0.1f;
+
+	[SerializeField]
+	private bool animate;
+
+	private SkinnedMeshRenderer _headMesh;
+
+	private Transform _eyeFocusOrigin;
+
+	private Transform _eyeFocusTarget;
+
+	private Transform _eyeSwitch;
+
+	private Transform _blendshapeController;
+
+	private GameObject _duelsScreensPrefab;
 
 	private float blinkWaitEndTime;
 
 	private float blinkEndTime;
 
-	public Renderer animatedEyes;
+	private float currentHorizontalLimit;
 
-	private Material animatedEyesMaterial;
+	private float currentVerticalLimit;
 
-	public float shiftEyeHorizontalLimit = 0.5f;
-
-	public float shiftEyeVerticalLimit = 0.5f;
-
-	public float shiftEyeHorizontalMultiplier = 0.1f;
-
-	public float shiftEyeVerticalMultiplier = 0.1f;
-
-	public Transform headboneTransform;
-
-	public GameObject testTargetPoint;
-
-	public Vector2 maxLookOffset = new Vector2(10f, 10f);
-
-	public Vector3 popupMenuFocusPointOffset = new Vector3(-40f, -80f, -200f);
-
-	public Vector3 characterMenuFocusPointOffset = new Vector3(10f, -80f, -200f);
-
-	public GameObject targetPosition;
+	private Vector3 toprunFocusPointOffset = new Vector3(-20f, -80f, -200f);
 
 	private Vector3 originalPosition;
 
@@ -50,24 +92,33 @@ public class AvatarEyeAnimation : MonoBehaviour
 
 	private Vector2 offsetVector = default(Vector2);
 
-	public float timeToMoveFocus = 0.04f;
-
-	public float timeBetweenFocusShiftMax = 1f;
-
-	public float timeBetweenFocusShiftMin = 0.02f;
-
 	private float endTimeToShift;
 
 	private bool useFocuPoint = true;
 
 	private bool shiftToFocusBlink;
 
-	private void Start()
+	private int _eyeMaterialID;
+
+	private bool IsEyeControlledByAnimation
 	{
-		if (animatedEyes != null)
+		get
 		{
-			animatedEyesMaterial = animatedEyes.material;
+			return 0.5f < _eyeSwitch.localPosition.y;
 		}
+	}
+
+	public void Initialize(GameObject eyeFocus, Transform headJoint, Transform eyeSwitch, Transform eyeFocusOrigin, Transform eyeFocusTarget, Transform blendshapeController, SkinnedMeshRenderer headMesh, int eyeMaterialID)
+	{
+		_headMesh = headMesh;
+		_eyeSwitch = eyeSwitch;
+		_eyeSwitch.localPosition = Vector3.zero;
+		_eyeFocusOrigin = eyeFocusOrigin;
+		_eyeFocusTarget = eyeFocusTarget;
+		_blendshapeController = blendshapeController;
+		_eyeMaterialID = eyeMaterialID;
+		currentHorizontalLimit = shiftEyeHorizontalLimit;
+		currentVerticalLimit = shiftEyeVerticalLimit;
 		blinkWaitEndTime = Random.Range(blinkWaitTimeMin, blinkWaitTimeMax);
 		blinkEndTime = blinkWaitEndTime + blinkTime;
 		if (testTargetPoint != null)
@@ -75,55 +126,86 @@ public class AvatarEyeAnimation : MonoBehaviour
 			targetPosition = testTargetPoint;
 			targetPosition.transform.LookAt(base.transform.position);
 		}
-		else if (!(targetPosition != null))
+		else if (eyeFocus != null)
 		{
-			Debug.LogWarning("please add a gameobject in targetPosition", this);
+			targetPosition = eyeFocus;
+			headboneTransform = headJoint;
 		}
+		HierarchyUtility.ReparentByHierarchyPathType(eyeFocus.transform, HierarchyPathType.Dynamic);
 	}
 
-	private void OnDestroy()
+	public void DuelsScreenAnimateEyes(GameObject root, Vector3 offset)
 	{
-		if (targetPosition != null)
-		{
-			Object.Destroy(targetPosition);
-		}
+		duelsScreenFocusPointOffset = offset;
+		_duelsScreensPrefab = root;
+		AnimateEyes(UIModelController.ModelScreen.DuelResultPopup);
 	}
 
-	public void AnimateEyes(bool popupMenu)
+	public void AnimateEyes(UIModelController.ModelScreen modelScreen)
 	{
 		animate = true;
-		if (popupMenu)
+		switch (modelScreen)
 		{
+		case UIModelController.ModelScreen.DuelResultPopup:
+			targetPosition.transform.parent = _duelsScreensPrefab.transform;
+			targetPosition.transform.localPosition = duelsScreenFocusPointOffset;
+			targetPosition.transform.LookAt(base.transform.position);
+			originalPosition = new Vector3(targetPosition.transform.localPosition.x, targetPosition.transform.localPosition.y, targetPosition.transform.localPosition.z);
+			originalRotation = new Vector3(targetPosition.transform.localRotation.x, targetPosition.transform.localRotation.y, targetPosition.transform.localRotation.z);
+			break;
+		case UIModelController.ModelScreen.Popup:
 			if (targetPosition != null)
 			{
-				targetPosition.transform.parent = null;
+				HierarchyUtility.ReparentByHierarchyPathType(targetPosition.transform, HierarchyPathType.Root);
 				targetPosition.transform.position = popupMenuFocusPointOffset;
 				targetPosition.transform.LookAt(base.transform.position);
 				originalPosition = new Vector3(targetPosition.transform.localPosition.x, targetPosition.transform.localPosition.y, targetPosition.transform.localPosition.z);
 				originalRotation = new Vector3(targetPosition.transform.localRotation.x, targetPosition.transform.localRotation.y, targetPosition.transform.localRotation.z);
 			}
-			else
+			break;
+		case UIModelController.ModelScreen.Character:
+		case UIModelController.ModelScreen.CelebrationCharacterUnlock:
+			if (targetPosition != null)
 			{
-				Debug.LogWarning("please add a gameobject in targetPosition", this);
+				HierarchyUtility.ReparentByHierarchyPathType(targetPosition.transform, HierarchyPathType.Root);
+				targetPosition.transform.position = characterMenuFocusPointOffset;
+				targetPosition.transform.LookAt(base.transform.position);
+				originalPosition = new Vector3(targetPosition.transform.localPosition.x, targetPosition.transform.localPosition.y, targetPosition.transform.localPosition.z);
+				originalRotation = new Vector3(targetPosition.transform.localRotation.x, targetPosition.transform.localRotation.y, targetPosition.transform.localRotation.z);
 			}
-		}
-		else if (targetPosition != null)
-		{
-			targetPosition.transform.parent = null;
-			targetPosition.transform.position = characterMenuFocusPointOffset;
-			targetPosition.transform.LookAt(base.transform.position);
-			originalPosition = new Vector3(targetPosition.transform.localPosition.x, targetPosition.transform.localPosition.y, targetPosition.transform.localPosition.z);
-			originalRotation = new Vector3(targetPosition.transform.localRotation.x, targetPosition.transform.localRotation.y, targetPosition.transform.localRotation.z);
-		}
-		else
-		{
-			Debug.LogWarning("please add a gameobject in targetPosition", this);
+			break;
+		case UIModelController.ModelScreen.Boards:
+		case UIModelController.ModelScreen.CelebrationBoardUnlock:
+		case UIModelController.ModelScreen.LimitedBoardPopup:
+			if (targetPosition != null)
+			{
+				HierarchyUtility.ReparentByHierarchyPathType(targetPosition.transform, HierarchyPathType.Root);
+				targetPosition.transform.position = boardMenuFocusPointOffset;
+				targetPosition.transform.LookAt(base.transform.position);
+				originalPosition = new Vector3(targetPosition.transform.localPosition.x, targetPosition.transform.localPosition.y, targetPosition.transform.localPosition.z);
+				originalRotation = new Vector3(targetPosition.transform.localRotation.x, targetPosition.transform.localRotation.y, targetPosition.transform.localRotation.z);
+			}
+			break;
+		case UIModelController.ModelScreen.CelebrationTopRun:
+			if (targetPosition != null)
+			{
+				HierarchyUtility.ReparentByHierarchyPathType(targetPosition.transform, HierarchyPathType.Root);
+				targetPosition.transform.position = toprunFocusPointOffset;
+				targetPosition.transform.LookAt(base.transform.position);
+				originalPosition = new Vector3(targetPosition.transform.localPosition.x, targetPosition.transform.localPosition.y, targetPosition.transform.localPosition.z);
+				originalRotation = new Vector3(targetPosition.transform.localRotation.x, targetPosition.transform.localRotation.y, targetPosition.transform.localRotation.z);
+			}
+			break;
 		}
 	}
 
 	public void StopAnimatingEyes()
 	{
 		animate = false;
+		if (_headMesh.sharedMesh != null && 0 < _headMesh.sharedMesh.blendShapeCount)
+		{
+			_headMesh.SetBlendShapeWeight(0, 0f);
+		}
 	}
 
 	private void ForceBlink()
@@ -134,48 +216,48 @@ public class AvatarEyeAnimation : MonoBehaviour
 
 	private void UpdateEyeBlinking()
 	{
-		if (!(closedEyes != null))
+		if (!(_eyeSwitch != null) || !(_headMesh.sharedMesh != null))
 		{
 			return;
 		}
-		if (blinkWaitTimeMax >= blinkWaitTimeMin)
+		if (!IsEyeControlledByAnimation)
 		{
-			if (!(Time.time >= blinkWaitEndTime))
+			if (!(blinkWaitTimeMax >= blinkWaitTimeMin) || !(Time.time >= blinkWaitEndTime))
 			{
 				return;
 			}
 			if (Time.time < blinkEndTime)
 			{
-				if (!closedEyes.GetComponent<Renderer>().enabled)
+				if (_headMesh.GetBlendShapeWeight(0) < 1f && 0 < _headMesh.sharedMesh.blendShapeCount)
 				{
-					closedEyes.GetComponent<Renderer>().enabled = true;
+					_headMesh.SetBlendShapeWeight(0, 100f);
 				}
+				return;
 			}
-			else
+			if (0 < _headMesh.sharedMesh.blendShapeCount)
 			{
-				closedEyes.GetComponent<Renderer>().enabled = false;
-				blinkWaitEndTime = Time.time + Random.Range(blinkWaitTimeMin, blinkWaitTimeMax);
-				blinkEndTime = blinkWaitEndTime + blinkTime;
+				_headMesh.SetBlendShapeWeight(0, 0f);
 			}
+			blinkWaitEndTime = Time.time + Random.Range(blinkWaitTimeMin, blinkWaitTimeMax);
+			blinkEndTime = blinkWaitEndTime + blinkTime;
 		}
-		else
+		else if (0 < _headMesh.sharedMesh.blendShapeCount)
 		{
-			Debug.Log("AvatarEyeAnimation: You need to make blinkWaitTimeMax larger then or equal blinkWaitTimeMin", this);
+			_headMesh.SetBlendShapeWeight(0, AvatarAnimations.NormalizeBlendShape(_blendshapeController.localPosition.x) * 100f);
 		}
 	}
 
 	private Vector3 GetFocusPoint()
 	{
-		targetPosition.transform.position = originalPosition;
-		targetPosition.transform.rotation = Quaternion.Euler(originalRotation);
-		targetPosition.transform.Translate(Random.Range(0f - maxLookOffset.x, maxLookOffset.x), Random.Range(0f - maxLookOffset.y, maxLookOffset.y), 0f);
+		targetPosition.transform.localPosition = originalPosition + new Vector3(Random.Range(0f - maxLookOffset.x, maxLookOffset.x), Random.Range(0f - maxLookOffset.y, maxLookOffset.y), 0f);
+		targetPosition.transform.localRotation = Quaternion.Euler(originalRotation);
 		return targetPosition.transform.position;
 	}
 
 	private void ShiftFocusPoint(Vector3 focusPoint)
 	{
 		Vector3 fromPosition = targetPosition.transform.position;
-		StartCoroutine(pTween.To(timeToMoveFocus, delegate(float t)
+		StartCoroutine(pTween.To(timeToMoveFocus, (float t) =>
 		{
 			targetPosition.transform.position = Vector3.Lerp(fromPosition, focusPoint, t);
 		}));
@@ -184,7 +266,10 @@ public class AvatarEyeAnimation : MonoBehaviour
 	private void ResetEyes()
 	{
 		offsetVector = new Vector2(0f, 0f);
-		animatedEyesMaterial.SetTextureOffset("_MainTex", offsetVector);
+		if (_headMesh.sharedMesh != null && _headMesh.sharedMesh.subMeshCount >= 2)
+		{
+			_headMesh.materials[_eyeMaterialID].SetTextureOffset("_MainTex", offsetVector);
+		}
 	}
 
 	private void UpdateGetNewFocusPoint()
@@ -198,57 +283,76 @@ public class AvatarEyeAnimation : MonoBehaviour
 
 	private void UpdateAnimatedEyes()
 	{
-		if (!(animatedEyes != null) || !(animatedEyesMaterial != null) || !(headboneTransform != null))
+		if (_eyeSwitch != null && _headMesh.sharedMesh != null)
 		{
-			return;
+			AnimateEyes();
 		}
-		if (useFocuPoint)
+	}
+
+	private void AnimateEyes()
+	{
+		if (useFocuPoint && !IsEyeControlledByAnimation)
 		{
 			UpdateGetNewFocusPoint();
 		}
-		lookToCamera = headboneTransform.position - targetPosition.transform.position;
+		if (IsEyeControlledByAnimation)
+		{
+			lookToCamera = _eyeFocusOrigin.position - _eyeFocusTarget.position;
+		}
+		else
+		{
+			lookToCamera = headboneTransform.position - targetPosition.transform.position;
+		}
+		lookToCamera.Normalize();
 		Vector3 vector = headboneTransform.InverseTransformDirection(lookToCamera);
 		offsetVector.x = Mathf.Atan2(vector.x, vector.z);
 		offsetVector.y = Mathf.Atan2(vector.y, vector.z);
-		if (offsetVector.x < 0f - shiftEyeHorizontalLimit)
+		if (!IsEyeControlledByAnimation)
 		{
-			useFocuPoint = false;
-		}
-		else if (offsetVector.x > shiftEyeHorizontalLimit)
-		{
-			useFocuPoint = false;
-		}
-		else if (offsetVector.y < 0f - shiftEyeVerticalLimit)
-		{
-			useFocuPoint = false;
-		}
-		else if (offsetVector.y > shiftEyeVerticalLimit)
-		{
-			useFocuPoint = false;
-		}
-		else
-		{
-			useFocuPoint = true;
+			if (offsetVector.x < 0f - currentHorizontalLimit)
+			{
+				useFocuPoint = false;
+			}
+			else if (offsetVector.x > currentHorizontalLimit)
+			{
+				useFocuPoint = false;
+			}
+			else if (offsetVector.y < 0f - currentVerticalLimit)
+			{
+				useFocuPoint = false;
+			}
+			else if (offsetVector.y > currentVerticalLimit)
+			{
+				useFocuPoint = false;
+			}
+			else
+			{
+				useFocuPoint = true;
+			}
 		}
 		if (useFocuPoint)
 		{
-			offsetVector.x = Mathf.Clamp(offsetVector.x, 0f - shiftEyeHorizontalLimit, shiftEyeHorizontalLimit) * shiftEyeHorizontalMultiplier;
-			offsetVector.y = Mathf.Clamp(offsetVector.y, 0f - shiftEyeVerticalLimit, shiftEyeVerticalLimit) * shiftEyeVerticalMultiplier;
-			animatedEyesMaterial.SetTextureOffset("_MainTex", offsetVector);
 			if (!shiftToFocusBlink)
 			{
+				currentHorizontalLimit = shiftEyeHorizontalLimit;
+				currentVerticalLimit = shiftEyeVerticalLimit;
 				ForceBlink();
 				shiftToFocusBlink = true;
 			}
+			offsetVector.x = Mathf.Clamp(offsetVector.x, 0f - currentHorizontalLimit, currentHorizontalLimit) * shiftEyeHorizontalMultiplier;
+			offsetVector.y = Mathf.Clamp(offsetVector.y, 0f - currentVerticalLimit, currentVerticalLimit) * shiftEyeVerticalMultiplier;
+			if (_headMesh.sharedMesh != null && _headMesh.sharedMesh.subMeshCount >= 2)
+			{
+				_headMesh.materials[_eyeMaterialID].SetTextureOffset("_MainTex", offsetVector);
+			}
 		}
-		else
+		else if (shiftToFocusBlink)
 		{
 			ResetEyes();
-			if (shiftToFocusBlink)
-			{
-				ForceBlink();
-				shiftToFocusBlink = false;
-			}
+			currentHorizontalLimit = shiftEyeHorizontalLimit - 0.1f;
+			currentVerticalLimit = shiftEyeVerticalLimit - 0.1f;
+			ForceBlink();
+			shiftToFocusBlink = false;
 		}
 	}
 
@@ -257,22 +361,7 @@ public class AvatarEyeAnimation : MonoBehaviour
 		if (animate)
 		{
 			UpdateEyeBlinking();
-			if (animatedEyes != null)
-			{
-				if (!animatedEyes.enabled)
-				{
-					animatedEyes.enabled = true;
-				}
-				UpdateAnimatedEyes();
-			}
-		}
-		else
-		{
-			closedEyes.enabled = false;
-			if (animatedEyes != null)
-			{
-				animatedEyes.enabled = false;
-			}
+			UpdateAnimatedEyes();
 		}
 	}
 }

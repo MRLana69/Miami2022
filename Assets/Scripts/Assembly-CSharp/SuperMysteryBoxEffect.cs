@@ -19,12 +19,20 @@ public class SuperMysteryBoxEffect : MonoBehaviour
 
 	private Material[] _glowMaterials;
 
+	public bool isRendering { get; set; }
+
+	private void Awake()
+	{
+		isRendering = false;
+	}
+
 	private void Start()
 	{
 		ParticleSystem[] array = particleSystems;
 		foreach (ParticleSystem particleSystem in array)
 		{
-			particleSystem.playOnAwake = false;
+			ParticleSystem.MainModule main = particleSystem.main;
+			main.playOnAwake = false;
 		}
 		_glowMaterials = new Material[glowRenderers.Length];
 		_glowBaseColors = new Color[glowRenderers.Length];
@@ -52,16 +60,21 @@ public class SuperMysteryBoxEffect : MonoBehaviour
 
 	public void StartEffect()
 	{
-		_glowShouldBeOn = true;
-		ParticleSystem[] array = particleSystems;
-		foreach (ParticleSystem particleSystem in array)
+		if (!isRendering)
 		{
-			particleSystem.Play();
+			isRendering = true;
+			_glowShouldBeOn = true;
+			ParticleSystem[] array = particleSystems;
+			foreach (ParticleSystem particleSystem in array)
+			{
+				particleSystem.Play();
+			}
 		}
 	}
 
 	public void StopEffect()
 	{
+		isRendering = false;
 		_glowShouldBeOn = false;
 		ParticleSystem[] array = particleSystems;
 		foreach (ParticleSystem particleSystem in array)
@@ -72,7 +85,16 @@ public class SuperMysteryBoxEffect : MonoBehaviour
 
 	public void SetVisible(bool visible)
 	{
-		base.gameObject.SetActiveRecursively(visible);
+		base.gameObject.SetActive(visible);
+	}
+
+	public void FastForwardEffect(int time)
+	{
+		ParticleSystem[] array = particleSystems;
+		foreach (ParticleSystem particleSystem in array)
+		{
+			particleSystem.Simulate(time);
+		}
 	}
 
 	private void ApplyGlowAniFactor()

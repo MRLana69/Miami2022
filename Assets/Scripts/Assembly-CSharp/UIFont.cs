@@ -1,25 +1,11 @@
+using System;
 using System.Collections.Generic;
-using System.Text;
 using UnityEngine;
 
 [ExecuteInEditMode]
-[AddComponentMenu("NGUI/UI/Font")]
+[AddComponentMenu("NGUI/UI/NGUI Font")]
 public class UIFont : MonoBehaviour
 {
-	public enum Alignment
-	{
-		Left = 0,
-		Center = 1,
-		Right = 2
-	}
-
-	public enum SymbolStyle
-	{
-		None = 0,
-		Uncolored = 1,
-		Colored = 2
-	}
-
 	[HideInInspector]
 	[SerializeField]
 	private Material mMat;
@@ -28,17 +14,9 @@ public class UIFont : MonoBehaviour
 	[SerializeField]
 	private Rect mUVRect = new Rect(0f, 0f, 1f, 1f);
 
-	[SerializeField]
 	[HideInInspector]
+	[SerializeField]
 	private BMFont mFont = new BMFont();
-
-	[HideInInspector]
-	[SerializeField]
-	private int mSpacingX;
-
-	[SerializeField]
-	[HideInInspector]
-	private int mSpacingY;
 
 	[HideInInspector]
 	[SerializeField]
@@ -48,17 +26,45 @@ public class UIFont : MonoBehaviour
 	[SerializeField]
 	private UIFont mReplacement;
 
-	private UIAtlas.Sprite mSprite;
+	[HideInInspector]
+	[SerializeField]
+	private List<BMSymbol> mSymbols = new List<BMSymbol>();
 
-	private bool mSpriteSet;
+	[HideInInspector]
+	[SerializeField]
+	private Font mDynamicFont;
 
-	private List<Color> mColors = new List<Color>();
+	[HideInInspector]
+	[SerializeField]
+	private int mDynamicFontSize = 16;
+
+	[HideInInspector]
+	[SerializeField]
+	private FontStyle mDynamicFontStyle;
+
+	[NonSerialized]
+	private UISpriteData mSprite;
+
+	private int mPMA = -1;
+
+	private int mPacked = -1;
 
 	public BMFont bmFont
 	{
 		get
 		{
 			return (!(mReplacement != null)) ? mFont : mReplacement.bmFont;
+		}
+		set
+		{
+			if (mReplacement != null)
+			{
+				mReplacement.bmFont = value;
+			}
+			else
+			{
+				mFont = value;
+			}
 		}
 	}
 
@@ -68,6 +74,17 @@ public class UIFont : MonoBehaviour
 		{
 			return (mReplacement != null) ? mReplacement.texWidth : ((mFont == null) ? 1 : mFont.texWidth);
 		}
+		set
+		{
+			if (mReplacement != null)
+			{
+				mReplacement.texWidth = value;
+			}
+			else if (mFont != null)
+			{
+				mFont.texWidth = value;
+			}
+		}
 	}
 
 	public int texHeight
@@ -75,6 +92,33 @@ public class UIFont : MonoBehaviour
 		get
 		{
 			return (mReplacement != null) ? mReplacement.texHeight : ((mFont == null) ? 1 : mFont.texHeight);
+		}
+		set
+		{
+			if (mReplacement != null)
+			{
+				mReplacement.texHeight = value;
+			}
+			else if (mFont != null)
+			{
+				mFont.texHeight = value;
+			}
+		}
+	}
+
+	public bool hasSymbols
+	{
+		get
+		{
+			return (mReplacement != null) ? mReplacement.hasSymbols : (mSymbols != null && mSymbols.Count != 0);
+		}
+	}
+
+	public List<BMSymbol> symbols
+	{
+		get
+		{
+			return (!(mReplacement != null)) ? mSymbols : mReplacement.symbols;
 		}
 	}
 
@@ -96,19 +140,17 @@ public class UIFont : MonoBehaviour
 				{
 					return;
 				}
-				if (value == null)
+				mPMA = -1;
+				mAtlas = value;
+				if (mAtlas != null)
 				{
-					if (mAtlas != null)
-					{
-						mMat = mAtlas.spriteMaterial;
-					}
+					mMat = mAtlas.spriteMaterial;
 					if (sprite != null)
 					{
 						mUVRect = uvRect;
 					}
 				}
-				mAtlas = value;
-				MarkAsDirty();
+				MarkAsChanged();
 			}
 		}
 	}
@@ -121,7 +163,23 @@ public class UIFont : MonoBehaviour
 			{
 				return mReplacement.material;
 			}
-			return (!(mAtlas != null)) ? mMat : mAtlas.spriteMaterial;
+			if (mAtlas != null)
+			{
+				return mAtlas.spriteMaterial;
+			}
+			if (mMat != null)
+			{
+				if (mDynamicFont != null && mMat != mDynamicFont.material)
+				{
+					mMat.mainTexture = mDynamicFont.material.mainTexture;
+				}
+				return mMat;
+			}
+			if (mDynamicFont != null)
+			{
+				return mDynamicFont.material;
+			}
+			return null;
 		}
 		set
 		{
@@ -129,11 +187,63 @@ public class UIFont : MonoBehaviour
 			{
 				mReplacement.material = value;
 			}
-			else if (mAtlas == null && mMat != value)
+			else if (mMat != value)
 			{
+				mPMA = -1;
 				mMat = value;
-				MarkAsDirty();
+				MarkAsChanged();
 			}
+		}
+	}
+
+	[Obsolete("Use UIFont.premultipliedAlphaShader instead")]
+	public bool premultipliedAlpha
+	{
+		get
+		{
+			return premultipliedAlphaShader;
+		}
+	}
+
+	public bool premultipliedAlphaShader
+	{
+		get
+		{
+			if (mReplacement != null)
+			{
+				return mReplacement.premultipliedAlphaShader;
+			}
+			if (mAtlas != null)
+			{
+				return mAtlas.premultipliedAlpha;
+			}
+			if (mPMA == -1)
+			{
+				Material material = this.material;
+				mPMA = ((material != null && material.shader != null && material.shader.name.Contains("Premultiplied")) ? 1 : 0);
+			}
+			return mPMA == 1;
+		}
+	}
+
+	public bool packedFontShader
+	{
+		get
+		{
+			if (mReplacement != null)
+			{
+				return mReplacement.packedFontShader;
+			}
+			if (mAtlas != null)
+			{
+				return false;
+			}
+			if (mPacked == -1)
+			{
+				Material material = this.material;
+				mPacked = ((material != null && material.shader != null && material.shader.name.Contains("Packed")) ? 1 : 0);
+			}
+			return mPacked == 1;
 		}
 	}
 
@@ -158,31 +268,7 @@ public class UIFont : MonoBehaviour
 			{
 				return mReplacement.uvRect;
 			}
-			if (mAtlas != null && mSprite == null && sprite != null)
-			{
-				Texture texture = mAtlas.texture;
-				if (texture != null)
-				{
-					mUVRect = mSprite.outer;
-					if (mAtlas.coordinates == UIAtlas.Coordinates.Pixels)
-					{
-						mUVRect = NGUIMath.ConvertToTexCoords(mUVRect, texture.width, texture.height);
-					}
-					if (mSprite.hasPadding)
-					{
-						Rect rect = mUVRect;
-						mUVRect.xMin = rect.xMin - mSprite.paddingLeft * rect.width;
-						mUVRect.yMin = rect.yMin - mSprite.paddingBottom * rect.height;
-						mUVRect.xMax = rect.xMax + mSprite.paddingRight * rect.width;
-						mUVRect.yMax = rect.yMax + mSprite.paddingTop * rect.height;
-					}
-					if (mSprite.hasPadding)
-					{
-						Trim();
-					}
-				}
-			}
-			return mUVRect;
+			return (!(mAtlas != null) || sprite == null) ? new Rect(0f, 0f, 1f, 1f) : mUVRect;
 		}
 		set
 		{
@@ -193,7 +279,7 @@ public class UIFont : MonoBehaviour
 			else if (sprite == null && mUVRect != value)
 			{
 				mUVRect = value;
-				MarkAsDirty();
+				MarkAsChanged();
 			}
 		}
 	}
@@ -213,70 +299,66 @@ public class UIFont : MonoBehaviour
 			else if (mFont.spriteName != value)
 			{
 				mFont.spriteName = value;
-				MarkAsDirty();
+				MarkAsChanged();
 			}
 		}
 	}
 
-	public int horizontalSpacing
+	public bool isValid
 	{
 		get
 		{
-			return (!(mReplacement != null)) ? mSpacingX : mReplacement.horizontalSpacing;
-		}
-		set
-		{
-			if (mReplacement != null)
-			{
-				mReplacement.horizontalSpacing = value;
-			}
-			else if (mSpacingX != value)
-			{
-				mSpacingX = value;
-				MarkAsDirty();
-			}
+			return mDynamicFont != null || mFont.isValid;
 		}
 	}
 
-	public int verticalSpacing
-	{
-		get
-		{
-			return (!(mReplacement != null)) ? mSpacingY : mReplacement.verticalSpacing;
-		}
-		set
-		{
-			if (mReplacement != null)
-			{
-				mReplacement.verticalSpacing = value;
-			}
-			else if (mSpacingY != value)
-			{
-				mSpacingY = value;
-				MarkAsDirty();
-			}
-		}
-	}
-
+	[Obsolete("Use UIFont.defaultSize instead")]
 	public int size
 	{
 		get
 		{
-			return (!(mReplacement != null)) ? mFont.charSize : mReplacement.size;
+			return defaultSize;
+		}
+		set
+		{
+			defaultSize = value;
 		}
 	}
 
-	public UIAtlas.Sprite sprite
+	public int defaultSize
+	{
+		get
+		{
+			if (mReplacement != null)
+			{
+				return mReplacement.defaultSize;
+			}
+			if (isDynamic || mFont == null)
+			{
+				return mDynamicFontSize;
+			}
+			return mFont.charSize;
+		}
+		set
+		{
+			if (mReplacement != null)
+			{
+				mReplacement.defaultSize = value;
+			}
+			else
+			{
+				mDynamicFontSize = value;
+			}
+		}
+	}
+
+	public UISpriteData sprite
 	{
 		get
 		{
 			if (mReplacement != null)
 			{
 				return mReplacement.sprite;
-			}
-			if (!mSpriteSet)
-			{
-				mSprite = null;
 			}
 			if (mSprite == null && mAtlas != null && !string.IsNullOrEmpty(mFont.spriteName))
 			{
@@ -285,11 +367,18 @@ public class UIFont : MonoBehaviour
 				{
 					mSprite = mAtlas.GetSprite(base.name);
 				}
-				mSpriteSet = true;
 				if (mSprite == null)
 				{
-					Debug.LogError("Can't find the sprite '" + mFont.spriteName + "' in UIAtlas on " + NGUITools.GetHierarchy(mAtlas.gameObject));
 					mFont.spriteName = null;
+				}
+				else
+				{
+					UpdateUVRect();
+				}
+				int i = 0;
+				for (int count = mSymbols.Count; i < count; i++)
+				{
+					symbols[i].MarkAsChanged();
 				}
 			}
 			return mSprite;
@@ -317,11 +406,86 @@ public class UIFont : MonoBehaviour
 				}
 				if (mReplacement != null)
 				{
-					MarkAsDirty();
+					MarkAsChanged();
 				}
 				mReplacement = uIFont;
-				MarkAsDirty();
+				if (uIFont != null)
+				{
+					mPMA = -1;
+					mMat = null;
+					mFont = null;
+					mDynamicFont = null;
+				}
+				MarkAsChanged();
 			}
+		}
+	}
+
+	public bool isDynamic
+	{
+		get
+		{
+			return (!(mReplacement != null)) ? (mDynamicFont != null) : mReplacement.isDynamic;
+		}
+	}
+
+	public Font dynamicFont
+	{
+		get
+		{
+			return (!(mReplacement != null)) ? mDynamicFont : mReplacement.dynamicFont;
+		}
+		set
+		{
+			if (mReplacement != null)
+			{
+				mReplacement.dynamicFont = value;
+			}
+			else if (mDynamicFont != value)
+			{
+				if (mDynamicFont != null)
+				{
+					material = null;
+				}
+				mDynamicFont = value;
+				MarkAsChanged();
+			}
+		}
+	}
+
+	public FontStyle dynamicFontStyle
+	{
+		get
+		{
+			return (!(mReplacement != null)) ? mDynamicFontStyle : mReplacement.dynamicFontStyle;
+		}
+		set
+		{
+			if (mReplacement != null)
+			{
+				mReplacement.dynamicFontStyle = value;
+			}
+			else if (mDynamicFontStyle != value)
+			{
+				mDynamicFontStyle = value;
+				MarkAsChanged();
+			}
+		}
+	}
+
+	private Texture dynamicTexture
+	{
+		get
+		{
+			if ((bool)mReplacement)
+			{
+				return mReplacement.dynamicTexture;
+			}
+			if (isDynamic)
+			{
+				return mDynamicFont.material.mainTexture;
+			}
+			return null;
 		}
 	}
 
@@ -331,7 +495,7 @@ public class UIFont : MonoBehaviour
 		if (texture != null && mSprite != null)
 		{
 			Rect rect = NGUIMath.ConvertToPixels(mUVRect, this.texture.width, this.texture.height, true);
-			Rect rect2 = ((mAtlas.coordinates != UIAtlas.Coordinates.TexCoords) ? mSprite.outer : NGUIMath.ConvertToPixels(mSprite.outer, texture.width, texture.height, true));
+			Rect rect2 = new Rect(mSprite.x, mSprite.y, mSprite.width, mSprite.height);
 			int xMin = Mathf.RoundToInt(rect2.xMin - rect.xMin);
 			int yMin = Mathf.RoundToInt(rect2.yMin - rect.yMin);
 			int xMax = Mathf.RoundToInt(rect2.xMax - rect.xMin);
@@ -359,483 +523,156 @@ public class UIFont : MonoBehaviour
 		{
 			return false;
 		}
+		if (a.isDynamic && b.isDynamic && a.dynamicFont.fontNames[0] == b.dynamicFont.fontNames[0])
+		{
+			return true;
+		}
 		return a == b || a.References(b) || b.References(a);
 	}
 
-	public void MarkAsDirty()
+	public void MarkAsChanged()
 	{
+		if (mReplacement != null)
+		{
+			mReplacement.MarkAsChanged();
+		}
 		mSprite = null;
 		UILabel[] array = NGUITools.FindActive<UILabel>();
 		int i = 0;
 		for (int num = array.Length; i < num; i++)
 		{
 			UILabel uILabel = array[i];
-			if (uILabel.enabled && NGUITools.GetActive(uILabel.gameObject) && CheckIfRelated(this, uILabel.font))
+			if (uILabel.enabled && NGUITools.GetActive(uILabel.gameObject) && CheckIfRelated(this, uILabel.bitmapFont))
 			{
-				UIFont font = uILabel.font;
-				uILabel.font = null;
-				uILabel.font = font;
+				UIFont bitmapFont = uILabel.bitmapFont;
+				uILabel.bitmapFont = null;
+				uILabel.bitmapFont = bitmapFont;
 			}
 		}
-	}
-
-	public Vector2 CalculatePrintedSize(string text, bool encoding, SymbolStyle symbolStyle)
-	{
-		if (mReplacement != null)
-		{
-			return mReplacement.CalculatePrintedSize(text, encoding, symbolStyle);
-		}
-		Vector2 zero = Vector2.zero;
-		if (mFont != null && mFont.isValid && !string.IsNullOrEmpty(text))
-		{
-			if (encoding)
-			{
-				text = NGUITools.StripSymbols(text);
-			}
-			int length = text.Length;
-			int num = 0;
-			int num2 = 0;
-			int num3 = 0;
-			int num4 = 0;
-			int num5 = mFont.charSize + mSpacingY;
-			for (int i = 0; i < length; i++)
-			{
-				char c = text[i];
-				if (c == '\n')
-				{
-					if (num2 > num)
-					{
-						num = num2;
-					}
-					num2 = 0;
-					num3 += num5;
-					num4 = 0;
-					continue;
-				}
-				if (c < ' ')
-				{
-					num4 = 0;
-					continue;
-				}
-				BMSymbol bMSymbol = ((!encoding || symbolStyle == SymbolStyle.None) ? null : mFont.MatchSymbol(text, i, length));
-				if (bMSymbol == null)
-				{
-					BMGlyph glyph = mFont.GetGlyph(c);
-					if (glyph != null)
-					{
-						num2 += mSpacingX + ((num4 == 0) ? glyph.advance : (glyph.advance + glyph.GetKerning(num4)));
-						num4 = c;
-					}
-				}
-				else
-				{
-					num2 += mSpacingX + bMSymbol.width;
-					i += bMSymbol.length - 1;
-					num4 = 0;
-				}
-			}
-			float num6 = ((mFont.charSize <= 0) ? 1f : (1f / (float)mFont.charSize));
-			zero.x = num6 * (float)((num2 <= num) ? num : num2);
-			zero.y = num6 * (float)(num3 + num5);
-		}
-		return zero;
-	}
-
-	private static void EndLine(ref StringBuilder s)
-	{
-		int num = s.Length - 1;
-		if (num > 0 && s[num] == ' ')
-		{
-			s[num] = '\n';
-		}
-		else
-		{
-			s.Append('\n');
-		}
-	}
-
-	public string GetEndOfLineThatFits(string text, float maxWidth, bool encoding, SymbolStyle symbolStyle)
-	{
-		if (mReplacement != null)
-		{
-			return mReplacement.GetEndOfLineThatFits(text, maxWidth, encoding, symbolStyle);
-		}
-		int num = Mathf.RoundToInt(maxWidth * (float)size);
-		if (num < 1)
-		{
-			return text;
-		}
-		int length = text.Length;
-		int num2 = num;
-		BMGlyph bMGlyph = null;
-		int num3 = length;
-		while (num3 > 0 && num2 > 0)
-		{
-			char c = text[--num3];
-			BMSymbol bMSymbol = ((!encoding || symbolStyle == SymbolStyle.None) ? null : mFont.MatchSymbol(text, num3, length));
-			BMGlyph bMGlyph2 = ((bMSymbol != null) ? null : mFont.GetGlyph(c));
-			int num4 = mSpacingX;
-			if (bMSymbol != null)
-			{
-				num4 += bMSymbol.width;
-			}
-			else
-			{
-				if (bMGlyph2 == null)
-				{
-					bMGlyph = null;
-					continue;
-				}
-				num4 += bMGlyph2.advance + ((bMGlyph != null) ? bMGlyph.GetKerning(c) : 0);
-				bMGlyph = bMGlyph2;
-			}
-			num2 -= num4;
-		}
-		if (num2 < 0)
-		{
-			num3++;
-		}
-		return text.Substring(num3, length - num3);
-	}
-
-	public string WrapText(string text, float maxWidth, int maxLineCount, bool encoding, SymbolStyle symbolStyle)
-	{
-		if (mReplacement != null)
-		{
-			return mReplacement.WrapText(text, maxWidth, maxLineCount, encoding, symbolStyle);
-		}
-		int num = Mathf.RoundToInt(maxWidth * (float)size);
-		if (num < 1)
-		{
-			return text;
-		}
-		StringBuilder s = new StringBuilder();
-		int length = text.Length;
-		int num2 = num;
-		int num3 = 0;
-		int i = 0;
 		int j = 0;
-		bool flag = true;
-		bool flag2 = maxLineCount != 1;
-		int num4 = 1;
-		for (; j < length; j++)
+		for (int count = symbols.Count; j < count; j++)
 		{
-			char c = text[j];
-			if (c == '\n')
+			symbols[j].MarkAsChanged();
+		}
+	}
+
+	public void UpdateUVRect()
+	{
+		if (mAtlas == null)
+		{
+			return;
+		}
+		Texture texture = mAtlas.texture;
+		if (texture != null)
+		{
+			mUVRect = new Rect(mSprite.x - mSprite.paddingLeft, mSprite.y - mSprite.paddingTop, mSprite.width + mSprite.paddingLeft + mSprite.paddingRight, mSprite.height + mSprite.paddingTop + mSprite.paddingBottom);
+			mUVRect = NGUIMath.ConvertToTexCoords(mUVRect, texture.width, texture.height);
+			if (mSprite.hasPadding)
 			{
-				if (!flag2 || num4 == maxLineCount)
-				{
-					break;
-				}
-				num2 = num;
-				if (i < j)
-				{
-					s.Append(text.Substring(i, j - i + 1));
-				}
-				else
-				{
-					s.Append(c);
-				}
-				flag = true;
-				num4++;
-				i = j + 1;
-				num3 = 0;
+				Trim();
+			}
+		}
+	}
+
+	private BMSymbol GetSymbol(string sequence, bool createIfMissing)
+	{
+		int i = 0;
+		for (int count = mSymbols.Count; i < count; i++)
+		{
+			BMSymbol bMSymbol = mSymbols[i];
+			if (bMSymbol.sequence == sequence)
+			{
+				return bMSymbol;
+			}
+		}
+		if (createIfMissing)
+		{
+			BMSymbol bMSymbol2 = new BMSymbol();
+			bMSymbol2.sequence = sequence;
+			mSymbols.Add(bMSymbol2);
+			return bMSymbol2;
+		}
+		return null;
+	}
+
+	public BMSymbol MatchSymbol(string text, int offset, int textLength)
+	{
+		int count = mSymbols.Count;
+		if (count == 0)
+		{
+			return null;
+		}
+		textLength -= offset;
+		for (int i = 0; i < count; i++)
+		{
+			BMSymbol bMSymbol = mSymbols[i];
+			int length = bMSymbol.length;
+			if (length == 0 || textLength < length)
+			{
 				continue;
 			}
-			if (c == ' ' && num3 != 32 && i < j)
+			bool flag = true;
+			for (int j = 0; j < length; j++)
 			{
-				s.Append(text.Substring(i, j - i + 1));
-				flag = false;
-				i = j + 1;
-				num3 = c;
-			}
-			if (encoding && c == '[' && j + 2 < length)
-			{
-				if (text[j + 1] == '-' && text[j + 2] == ']')
+				if (text[offset + j] != bMSymbol.sequence[j])
 				{
-					j += 2;
-					continue;
-				}
-				if (j + 7 < length && text[j + 7] == ']' && NGUITools.EncodeColor(NGUITools.ParseColor(text, j + 1)) == text.Substring(j + 1, 6).ToUpper())
-				{
-					j += 7;
-					continue;
-				}
-			}
-			BMSymbol bMSymbol = ((!encoding || symbolStyle == SymbolStyle.None) ? null : mFont.MatchSymbol(text, j, length));
-			BMGlyph bMGlyph = ((bMSymbol != null) ? null : mFont.GetGlyph(c));
-			int num5 = mSpacingX;
-			if (bMSymbol != null)
-			{
-				num5 += bMSymbol.width;
-			}
-			else
-			{
-				if (bMGlyph == null)
-				{
-					continue;
-				}
-				num5 += ((num3 == 0) ? bMGlyph.advance : (bMGlyph.advance + bMGlyph.GetKerning(num3)));
-			}
-			num2 -= num5;
-			if (num2 < 0)
-			{
-				if (!flag && flag2 && num4 != maxLineCount)
-				{
-					for (; i < length && text[i] == ' '; i++)
-					{
-					}
-					flag = true;
-					num2 = num;
-					j = i - 1;
-					num3 = 0;
-					if (!flag2 || num4 == maxLineCount)
-					{
-						break;
-					}
-					num4++;
-					EndLine(ref s);
-					continue;
-				}
-				s.Append(text.Substring(i, Mathf.Max(0, j - i)));
-				if (!flag2 || num4 == maxLineCount)
-				{
-					i = j;
+					flag = false;
 					break;
 				}
-				EndLine(ref s);
-				flag = true;
-				num4++;
-				if (c == ' ')
-				{
-					i = j + 1;
-					num2 = num;
-				}
-				else
-				{
-					i = j;
-					num2 = num - num5;
-				}
-				num3 = 0;
 			}
-			else
+			if (flag && bMSymbol.Validate(atlas))
 			{
-				num3 = c;
-			}
-			if (bMSymbol != null)
-			{
-				j += bMSymbol.length - 1;
-				num3 = 0;
+				return bMSymbol;
 			}
 		}
-		if (i < j)
-		{
-			s.Append(text.Substring(i, j - i));
-		}
-		return s.ToString();
+		return null;
 	}
 
-	public string WrapText(string text, float maxWidth, int maxLineCount, bool encoding)
+	public void AddSymbol(string sequence, string spriteName)
 	{
-		return WrapText(text, maxWidth, maxLineCount, encoding, SymbolStyle.None);
+		BMSymbol symbol = GetSymbol(sequence, true);
+		symbol.spriteName = spriteName;
+		MarkAsChanged();
 	}
 
-	public string WrapText(string text, float maxWidth, int maxLineCount)
+	public void RemoveSymbol(string sequence)
 	{
-		return WrapText(text, maxWidth, maxLineCount, false, SymbolStyle.None);
+		BMSymbol symbol = GetSymbol(sequence, false);
+		if (symbol != null)
+		{
+			symbols.Remove(symbol);
+		}
+		MarkAsChanged();
 	}
 
-	private void Align(BetterList<Vector3> verts, int indexOffset, Alignment alignment, int x, int lineWidth)
+	public void RenameSymbol(string before, string after)
 	{
-		if (alignment != Alignment.Left && mFont.charSize > 0)
+		BMSymbol symbol = GetSymbol(before, false);
+		if (symbol != null)
 		{
-			float f = ((alignment != Alignment.Right) ? ((float)(lineWidth - x) * 0.5f) : ((float)(lineWidth - x)));
-			f = Mathf.RoundToInt(f);
-			if (f < 0f)
-			{
-				f = 0f;
-			}
-			f /= (float)mFont.charSize;
-			for (int i = indexOffset; i < verts.size; i++)
-			{
-				Vector3 vector = verts.buffer[i];
-				vector.x += f;
-				verts.buffer[i] = vector;
-			}
+			symbol.sequence = after;
 		}
+		MarkAsChanged();
 	}
 
-	public void Print(string text, Color32 color, BetterList<Vector3> verts, BetterList<Vector2> uvs, BetterList<Color32> cols, bool encoding, SymbolStyle symbolStyle, Alignment alignment, int lineWidth)
+	public bool UsesSprite(string s)
 	{
-		if (mReplacement != null)
+		if (!string.IsNullOrEmpty(s))
 		{
-			mReplacement.Print(text, color, verts, uvs, cols, encoding, symbolStyle, alignment, lineWidth);
-		}
-		else
-		{
-			if (mFont == null || text == null)
+			if (s.Equals(spriteName))
 			{
-				return;
+				return true;
 			}
-			if (!mFont.isValid)
+			int i = 0;
+			for (int count = symbols.Count; i < count; i++)
 			{
-				Debug.LogError("Attempting to print using an invalid font!");
-				return;
-			}
-			mColors.Clear();
-			mColors.Add(color);
-			Vector2 vector = ((mFont.charSize <= 0) ? Vector2.one : new Vector2(1f / (float)mFont.charSize, 1f / (float)mFont.charSize));
-			int num = verts.size;
-			int num2 = 0;
-			int num3 = 0;
-			int num4 = 0;
-			int num5 = 0;
-			int num6 = mFont.charSize + mSpacingY;
-			Vector3 zero = Vector3.zero;
-			Vector3 zero2 = Vector3.zero;
-			Vector2 zero3 = Vector2.zero;
-			Vector2 zero4 = Vector2.zero;
-			float num7 = uvRect.width / (float)mFont.texWidth;
-			float num8 = mUVRect.height / (float)mFont.texHeight;
-			int length = text.Length;
-			for (int i = 0; i < length; i++)
-			{
-				char c = text[i];
-				if (c == '\n')
+				BMSymbol bMSymbol = symbols[i];
+				if (s.Equals(bMSymbol.spriteName))
 				{
-					if (num3 > num2)
-					{
-						num2 = num3;
-					}
-					if (alignment != Alignment.Left)
-					{
-						Align(verts, num, alignment, num3, lineWidth);
-						num = verts.size;
-					}
-					num3 = 0;
-					num4 += num6;
-					num5 = 0;
-					continue;
+					return true;
 				}
-				if (c < ' ')
-				{
-					num5 = 0;
-					continue;
-				}
-				if (encoding && c == '[')
-				{
-					int num9 = NGUITools.ParseSymbol(text, i, mColors);
-					if (num9 > 0)
-					{
-						color = mColors[mColors.Count - 1];
-						i += num9 - 1;
-						continue;
-					}
-				}
-				BMSymbol bMSymbol = ((!encoding || symbolStyle == SymbolStyle.None) ? null : mFont.MatchSymbol(text, i, length));
-				if (bMSymbol == null)
-				{
-					BMGlyph glyph = mFont.GetGlyph(c);
-					if (glyph == null)
-					{
-						continue;
-					}
-					if (num5 != 0)
-					{
-						num3 += glyph.GetKerning(num5);
-					}
-					if (c == ' ')
-					{
-						num3 += mSpacingX + glyph.advance;
-						num5 = c;
-						continue;
-					}
-					zero.x = vector.x * (float)(num3 + glyph.offsetX);
-					zero.y = (0f - vector.y) * (float)(num4 + glyph.offsetY);
-					zero2.x = zero.x + vector.x * (float)glyph.width;
-					zero2.y = zero.y - vector.y * (float)glyph.height;
-					zero3.x = mUVRect.xMin + num7 * (float)glyph.x;
-					zero3.y = mUVRect.yMax - num8 * (float)glyph.y;
-					zero4.x = zero3.x + num7 * (float)glyph.width;
-					zero4.y = zero3.y - num8 * (float)glyph.height;
-					num3 += mSpacingX + glyph.advance;
-					num5 = c;
-					if (glyph.channel == 0 || glyph.channel == 15)
-					{
-						for (int j = 0; j < 4; j++)
-						{
-							cols.Add(color);
-						}
-					}
-					else
-					{
-						Color color2 = color;
-						color2 *= 0.49f;
-						switch (glyph.channel)
-						{
-						case 1:
-							color2.b += 0.51f;
-							break;
-						case 2:
-							color2.g += 0.51f;
-							break;
-						case 4:
-							color2.r += 0.51f;
-							break;
-						case 8:
-							color2.a += 0.51f;
-							break;
-						}
-						for (int k = 0; k < 4; k++)
-						{
-							cols.Add(color2);
-						}
-					}
-				}
-				else
-				{
-					zero.x = vector.x * (float)num3;
-					zero.y = (0f - vector.y) * (float)num4;
-					zero2.x = zero.x + vector.x * (float)bMSymbol.width;
-					zero2.y = zero.y - vector.y * (float)bMSymbol.height;
-					zero3.x = mUVRect.xMin + num7 * (float)bMSymbol.x;
-					zero3.y = mUVRect.yMax - num8 * (float)bMSymbol.y;
-					zero4.x = zero3.x + num7 * (float)bMSymbol.width;
-					zero4.y = zero3.y - num8 * (float)bMSymbol.height;
-					num3 += mSpacingX + bMSymbol.width;
-					i += bMSymbol.length - 1;
-					num5 = 0;
-					if (symbolStyle == SymbolStyle.Colored)
-					{
-						for (int l = 0; l < 4; l++)
-						{
-							cols.Add(color);
-						}
-					}
-					else
-					{
-						Color32 item = Color.white;
-						item.a = color.a;
-						for (int m = 0; m < 4; m++)
-						{
-							cols.Add(item);
-						}
-					}
-				}
-				verts.Add(new Vector3(zero2.x, zero.y));
-				verts.Add(new Vector3(zero2.x, zero2.y));
-				verts.Add(new Vector3(zero.x, zero2.y));
-				verts.Add(new Vector3(zero.x, zero.y));
-				uvs.Add(new Vector2(zero4.x, zero3.y));
-				uvs.Add(new Vector2(zero4.x, zero4.y));
-				uvs.Add(new Vector2(zero3.x, zero4.y));
-				uvs.Add(new Vector2(zero3.x, zero3.y));
-			}
-			if (alignment != Alignment.Left && num < verts.size)
-			{
-				Align(verts, num, alignment, num3, lineWidth);
-				num = verts.size;
 			}
 		}
+		return false;
 	}
 }

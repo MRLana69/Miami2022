@@ -1,12 +1,13 @@
+using System;
 using UnityEngine;
 
 [RequireComponent(typeof(Camera))]
-[AddComponentMenu("NGUI/Tween/Field of View")]
+[AddComponentMenu("NGUI/Tween/Tween Field of View")]
 public class TweenFOV : UITweener
 {
-	public float from;
+	public float from = 45f;
 
-	public float to;
+	public float to = 45f;
 
 	private Camera mCam;
 
@@ -16,13 +17,26 @@ public class TweenFOV : UITweener
 		{
 			if (mCam == null)
 			{
-				mCam = base.GetComponent<Camera>();
+				mCam = GetComponent<Camera>();
 			}
 			return mCam;
 		}
 	}
 
+	[Obsolete("Use 'value' instead")]
 	public float fov
+	{
+		get
+		{
+			return value;
+		}
+		set
+		{
+			this.value = value;
+		}
+	}
+
+	public float value
 	{
 		get
 		{
@@ -36,14 +50,43 @@ public class TweenFOV : UITweener
 
 	protected override void OnUpdate(float factor, bool isFinished)
 	{
-		cachedCamera.fieldOfView = from * (1f - factor) + to * factor;
+		value = from * (1f - factor) + to * factor;
 	}
 
 	public static TweenFOV Begin(GameObject go, float duration, float to)
 	{
 		TweenFOV tweenFOV = UITweener.Begin<TweenFOV>(go, duration);
-		tweenFOV.from = tweenFOV.fov;
+		tweenFOV.from = tweenFOV.value;
 		tweenFOV.to = to;
+		if (duration <= 0f)
+		{
+			tweenFOV.Sample(1f, true);
+			tweenFOV.enabled = false;
+		}
 		return tweenFOV;
+	}
+
+	[ContextMenu("Set 'From' to current value")]
+	public override void SetStartToCurrentValue()
+	{
+		from = value;
+	}
+
+	[ContextMenu("Set 'To' to current value")]
+	public override void SetEndToCurrentValue()
+	{
+		to = value;
+	}
+
+	[ContextMenu("Assume value of 'From'")]
+	private void SetCurrentValueToStart()
+	{
+		value = from;
+	}
+
+	[ContextMenu("Assume value of 'To'")]
+	private void SetCurrentValueToEnd()
+	{
+		value = to;
 	}
 }

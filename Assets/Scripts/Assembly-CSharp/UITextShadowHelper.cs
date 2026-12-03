@@ -71,7 +71,7 @@ public class UITextShadowHelper : MonoBehaviour
 			{
 				shadowLabel.gameObject.name = base.name + "Shadow";
 			}
-			if (DeviceInfo.isHighres || fakeHD)
+			if (DeviceInfo.Instance.isHighres || fakeHD)
 			{
 				_shadowTransform.localPosition = _frontTransform.localPosition + shadowOffset;
 			}
@@ -86,9 +86,8 @@ public class UITextShadowHelper : MonoBehaviour
 	{
 		if (_frontLabel == shadowLabel)
 		{
-			Debug.LogError("front and shadow label are the same!", base.gameObject);
+			SDebug.LogError("front and shadow label are the same!", base.gameObject);
 			shadowLabel = null;
-			Debug.Break();
 		}
 		if (updateDynamically)
 		{
@@ -106,7 +105,7 @@ public class UITextShadowHelper : MonoBehaviour
 	{
 		if (shadowLabel != null)
 		{
-			shadowLabel.gameObject.active = false;
+			shadowLabel.gameObject.SetActive(false);
 		}
 	}
 
@@ -114,7 +113,7 @@ public class UITextShadowHelper : MonoBehaviour
 	{
 		if (shadowLabel != null)
 		{
-			shadowLabel.gameObject.active = true;
+			shadowLabel.gameObject.SetActive(true);
 		}
 	}
 }

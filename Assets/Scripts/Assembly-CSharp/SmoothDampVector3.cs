@@ -1,36 +1,28 @@
+using System;
 using UnityEngine;
 
+[Serializable]
 public class SmoothDampVector3
 {
-	private float smoothTime;
+	[SerializeField]
+	private Vector3 _target;
 
-	private Vector3 value;
+	[SerializeField]
+	private float _smoothTime;
 
-	private Vector3 target;
+	private Vector3 _value;
 
-	private Vector3 velocity = Vector3.zero;
+	private Vector3 _velocity = Vector3.zero;
 
 	public Vector3 Target
 	{
 		get
 		{
-			return target;
+			return _target;
 		}
 		set
 		{
-			target = value;
-		}
-	}
-
-	public Vector3 Value
-	{
-		get
-		{
-			return value;
-		}
-		set
-		{
-			this.value = value;
+			_target = value;
 		}
 	}
 
@@ -38,11 +30,23 @@ public class SmoothDampVector3
 	{
 		get
 		{
-			return smoothTime;
+			return _smoothTime;
 		}
 		set
 		{
-			smoothTime = value;
+			_smoothTime = value;
+		}
+	}
+
+	public Vector3 Value
+	{
+		get
+		{
+			return _value;
+		}
+		set
+		{
+			_value = value;
 		}
 	}
 
@@ -50,37 +54,42 @@ public class SmoothDampVector3
 	{
 		get
 		{
-			return velocity;
+			return _velocity;
 		}
 		set
 		{
-			velocity = value;
+			_value = value;
 		}
 	}
 
 	public SmoothDampVector3(Vector3 value, float smoothTime)
 	{
-		this.smoothTime = smoothTime;
-		this.value = value;
-		target = value;
+		_smoothTime = smoothTime;
+		_value = value;
+		_target = value;
 	}
 
 	public void Update()
 	{
-		float num = Mathf.SmoothDamp(value.x, target.x, ref velocity.x, smoothTime, float.PositiveInfinity, Time.deltaTime);
+		float num = Mathf.SmoothDamp(_value.x, _target.x, ref _velocity.x, _smoothTime, float.PositiveInfinity, Time.deltaTime);
 		if (!float.IsNaN(num))
 		{
-			value.x = num;
+			_value.x = num;
 		}
-		float num2 = Mathf.SmoothDamp(value.y, target.y, ref velocity.y, smoothTime, float.PositiveInfinity, Time.deltaTime);
+		float num2 = Mathf.SmoothDamp(_value.y, _target.y, ref _velocity.y, _smoothTime, float.PositiveInfinity, Time.deltaTime);
 		if (!float.IsNaN(num2))
 		{
-			value.y = num2;
+			_value.y = num2;
 		}
-		float num3 = Mathf.SmoothDamp(value.z, target.z, ref velocity.z, smoothTime, float.PositiveInfinity, Time.deltaTime);
+		float num3 = Mathf.SmoothDamp(_value.z, _target.z, ref _velocity.z, _smoothTime, float.PositiveInfinity, Time.deltaTime);
 		if (!float.IsNaN(num3))
 		{
-			value.z = num3;
+			_value.z = num3;
 		}
+	}
+
+	public override string ToString()
+	{
+		return string.Format("[SmoothDampVector3: t={0}, v={1}, time={2}, v={3}]", Target, Value, SmoothTime, Velocity);
 	}
 }

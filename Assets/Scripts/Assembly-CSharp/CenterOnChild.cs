@@ -1,28 +1,101 @@
 using System;
+using System.Diagnostics;
+using System.Threading;
+using Kiloo.Common.Extensions;
 using UnityEngine;
 
 public class CenterOnChild : MonoBehaviour
 {
-	private const float TOUCH_WIDTH = 28f;
+	[DebuggerBrowsable(DebuggerBrowsableState.Never)]
+	private Action selectedObjectChanged__BackingField;
 
-	private UIDraggablePanel mDrag;
+	[DebuggerBrowsable(DebuggerBrowsableState.Never)]
+	private Action selectedObjectReselected__BackingField;
 
-	private GameObject mCenteredObject;
+	private UIScrollView mDrag;
+
+	private GameObject _centeredObject;
+
+	private GameObject _selectedObject;
 
 	[NonSerialized]
 	public bool characterWasClicked;
 
-	public GameObject centeredObject
+	public GameObject selectedObject
 	{
 		get
 		{
-			return mCenteredObject;
+			return _selectedObject;
+		}
+		private set
+		{
+			if (_selectedObject != value)
+			{
+				_selectedObject = value;
+				selectedObjectChanged__BackingField.SafeInvoke();
+			}
+			else
+			{
+				selectedObjectReselected__BackingField.SafeInvoke();
+			}
+		}
+	}
+
+	public event Action selectedObjectChanged
+	{
+		add
+		{
+			Action action = selectedObjectChanged__BackingField;
+			Action action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref selectedObjectChanged__BackingField, (Action)Delegate.Combine(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+		remove
+		{
+			Action action = selectedObjectChanged__BackingField;
+			Action action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref selectedObjectChanged__BackingField, (Action)Delegate.Remove(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+	}
+
+	public event Action selectedObjectReselected
+	{
+		add
+		{
+			Action action = selectedObjectReselected__BackingField;
+			Action action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref selectedObjectReselected__BackingField, (Action)Delegate.Combine(action2, value), action);
+			}
+			while ((object)action != action2);
+		}
+		remove
+		{
+			Action action = selectedObjectReselected__BackingField;
+			Action action2;
+			do
+			{
+				action2 = action;
+				action = Interlocked.CompareExchange(ref selectedObjectReselected__BackingField, (Action)Delegate.Remove(action2, value), action);
+			}
+			while ((object)action != action2);
 		}
 	}
 
 	public void ClearCenterObject()
 	{
-		mCenteredObject = null;
+		selectedObject = null;
 	}
 
 	private void OnEnable()
@@ -38,14 +111,18 @@ public class CenterOnChild : MonoBehaviour
 		}
 	}
 
+	private void OnSpringFinished()
+	{
+		_centeredObject = _selectedObject;
+	}
+
 	public void Recenter()
 	{
 		if (mDrag == null)
 		{
-			mDrag = NGUITools.FindInParents<UIDraggablePanel>(base.gameObject);
+			mDrag = NGUITools.FindInParents<UIScrollView>(base.gameObject);
 			if (mDrag == null)
 			{
-				Debug.LogWarning(string.Concat(GetType(), " requires ", typeof(UIDraggablePanel), " on a parent object in order to work"), this);
 				base.enabled = false;
 				return;
 			}
@@ -55,11 +132,11 @@ public class CenterOnChild : MonoBehaviour
 		{
 			return;
 		}
-		Vector4 clipRange = mDrag.panel.clipRange;
+		Vector4 finalClipRegion = mDrag.panel.finalClipRegion;
 		Transform cachedTransform = mDrag.panel.cachedTransform;
 		Vector3 localPosition = cachedTransform.localPosition;
-		localPosition.x += clipRange.x;
-		localPosition.y += clipRange.y;
+		localPosition.x += finalClipRegion.x;
+		localPosition.y += finalClipRegion.y;
 		localPosition = cachedTransform.parent.TransformPoint(localPosition);
 		Vector3 vector = localPosition - mDrag.currentMomentum * (mDrag.momentumAmount * 0.1f);
 		mDrag.currentMomentum = Vector3.zero;
@@ -79,27 +156,24 @@ public class CenterOnChild : MonoBehaviour
 		}
 		if (transform != null)
 		{
-			mCenteredObject = transform.gameObject;
+			selectedObject = transform.gameObject;
 			Vector3 vector2 = cachedTransform.InverseTransformPoint(transform.position);
 			Vector3 vector3 = cachedTransform.InverseTransformPoint(localPosition);
 			Vector3 vector4 = vector2 - vector3;
-			if (mDrag.scale.x == 0f)
+			if (!mDrag.canMoveHorizontally)
 			{
 				vector4.x = 0f;
 			}
-			if (mDrag.scale.y == 0f)
+			if (!mDrag.canMoveVertically)
 			{
 				vector4.y = 0f;
 			}
-			if (mDrag.scale.z == 0f)
-			{
-				vector4.z = 0f;
-			}
-			SpringPanel.Begin(mDrag.gameObject, cachedTransform.localPosition - vector4, 8f);
+			vector4.z = 0f;
+			SpringPanel.Begin(mDrag.gameObject, cachedTransform.localPosition - vector4, 8f).onFinished = OnSpringFinished;
 		}
 		else
 		{
-			mCenteredObject = null;
+			selectedObject = null;
 		}
 	}
 
@@ -107,10 +181,9 @@ public class CenterOnChild : MonoBehaviour
 	{
 		if (mDrag == null)
 		{
-			mDrag = NGUITools.FindInParents<UIDraggablePanel>(base.gameObject);
+			mDrag = NGUITools.FindInParents<UIScrollView>(base.gameObject);
 			if (mDrag == null)
 			{
-				Debug.LogWarning(string.Concat(GetType(), " requires ", typeof(UIDraggablePanel), " on a parent object in order to work"), this);
 				base.enabled = false;
 				return;
 			}
@@ -136,38 +209,32 @@ public class CenterOnChild : MonoBehaviour
 		{
 			return;
 		}
-		Vector4 clipRange = mDrag.panel.clipRange;
+		Vector4 finalClipRegion = mDrag.panel.finalClipRegion;
 		Transform cachedTransform = mDrag.panel.cachedTransform;
 		Vector3 localPosition = cachedTransform.localPosition;
-		localPosition.x += clipRange.x;
-		localPosition.y += clipRange.y;
+		localPosition.x += finalClipRegion.x;
+		localPosition.y += finalClipRegion.y;
 		localPosition = cachedTransform.parent.TransformPoint(localPosition);
 		mDrag.currentMomentum = Vector3.zero;
 		if (target != null)
 		{
-			mCenteredObject = target.gameObject;
+			selectedObject = target.gameObject;
 			Vector3 vector = cachedTransform.InverseTransformPoint(target.position);
 			Vector3 vector2 = cachedTransform.InverseTransformPoint(localPosition);
 			Vector3 vector3 = vector - vector2;
-			if (mDrag.scale.x == 0f)
+			if (!mDrag.canMoveHorizontally)
 			{
 				vector3.x = 0f;
 			}
-			if (mDrag.scale.y == 0f)
+			if (!mDrag.canMoveVertically)
 			{
 				vector3.y = 0f;
 			}
-			if (mDrag.scale.z == 0f)
-			{
-				vector3.z = 0f;
-			}
+			vector3.z = 0f;
 			if (instant)
 			{
 				Vector3 localPosition2 = cachedTransform.localPosition - vector3;
-				Vector4 clipRange2 = mDrag.panel.clipRange;
-				clipRange2.x += vector3.x;
-				clipRange2.y += vector3.y;
-				mDrag.panel.clipRange = clipRange2;
+				mDrag.panel.clipOffset += new Vector2(vector3.x, vector3.y);
 				cachedTransform.localPosition = localPosition2;
 				if (mDrag != null)
 				{
@@ -176,12 +243,12 @@ public class CenterOnChild : MonoBehaviour
 			}
 			else
 			{
-				SpringPanel.Begin(mDrag.gameObject, cachedTransform.localPosition - vector3, 8f);
+				SpringPanel.Begin(mDrag.gameObject, cachedTransform.localPosition - vector3, 8f).onFinished = OnSpringFinished;
 			}
 		}
 		else
 		{
-			mCenteredObject = null;
+			selectedObject = null;
 		}
 	}
 
@@ -189,10 +256,9 @@ public class CenterOnChild : MonoBehaviour
 	{
 		if (mDrag == null)
 		{
-			mDrag = NGUITools.FindInParents<UIDraggablePanel>(base.gameObject);
+			mDrag = NGUITools.FindInParents<UIScrollView>(base.gameObject);
 			if (mDrag == null)
 			{
-				Debug.LogWarning(string.Concat(GetType(), " requires ", typeof(UIDraggablePanel), " on a parent object in order to work"), this);
 				base.enabled = false;
 				return false;
 			}
@@ -202,15 +268,15 @@ public class CenterOnChild : MonoBehaviour
 		{
 			return false;
 		}
-		Vector4 clipRange = mDrag.panel.clipRange;
+		Vector4 finalClipRegion = mDrag.panel.finalClipRegion;
 		Transform cachedTransform = mDrag.panel.cachedTransform;
 		Vector3 localPosition = cachedTransform.localPosition;
-		localPosition.x += clipRange.x;
-		localPosition.y += clipRange.y;
+		localPosition.x += finalClipRegion.x;
+		localPosition.y += finalClipRegion.y;
 		localPosition = cachedTransform.parent.TransformPoint(localPosition);
 		Vector3 vector = clickPositionOnScreen;
 		float num = (float)Screen.width / 320f;
-		if (DeviceInfo.formFactor == DeviceInfo.FormFactor.iPad)
+		if (DeviceInfo.Instance.formFactor == DeviceInfo.FormFactor.iPad)
 		{
 			num = (float)Screen.width / 384f;
 			vector.x -= 48f * num;
@@ -220,8 +286,7 @@ public class CenterOnChild : MonoBehaviour
 			vector.x -= 16f * num;
 		}
 		vector /= num;
-		vector.x += clipRange.x - clipRange.z / 2f;
-		Debug.Log("Clickpos: " + vector.ToString());
+		vector.x += finalClipRegion.x - finalClipRegion.z / 2f;
 		float num2 = float.MaxValue;
 		Transform transform = null;
 		Transform transform2 = base.transform;
@@ -236,38 +301,32 @@ public class CenterOnChild : MonoBehaviour
 				transform = child;
 			}
 		}
-		if (num2 > 28f)
-		{
-			transform = null;
-		}
 		if (transform != null)
 		{
-			if (mCenteredObject == transform.gameObject)
+			if (selectedObject == transform.gameObject && _centeredObject == transform.gameObject)
 			{
 				return true;
 			}
-			mCenteredObject = transform.gameObject;
+			_centeredObject = null;
 			characterWasClicked = true;
 			Vector3 vector2 = cachedTransform.InverseTransformPoint(transform.position);
 			Vector3 vector3 = cachedTransform.InverseTransformPoint(localPosition);
 			Vector3 vector4 = vector2 - vector3;
-			if (mDrag.scale.x == 0f)
+			if (!mDrag.canMoveHorizontally)
 			{
 				vector4.x = 0f;
 			}
-			if (mDrag.scale.y == 0f)
+			if (!mDrag.canMoveVertically)
 			{
 				vector4.y = 0f;
 			}
-			if (mDrag.scale.z == 0f)
+			vector4.z = 0f;
+			SpringPanel.Begin(mDrag.gameObject, cachedTransform.localPosition - vector4, 8f).onFinished = OnSpringFinished;
+			if (selectedObject == transform.gameObject && _centeredObject != transform.gameObject)
 			{
-				vector4.z = 0f;
+				return true;
 			}
-			SpringPanel.Begin(mDrag.gameObject, cachedTransform.localPosition - vector4, 8f);
-		}
-		else
-		{
-			mCenteredObject = null;
+			selectedObject = transform.gameObject;
 		}
 		return false;
 	}

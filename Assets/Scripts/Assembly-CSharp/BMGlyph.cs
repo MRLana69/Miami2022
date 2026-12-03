@@ -4,13 +4,6 @@ using System.Collections.Generic;
 [Serializable]
 public class BMGlyph
 {
-	public struct Kerning
-	{
-		public int previousChar;
-
-		public int amount;
-	}
-
 	public int index;
 
 	public int x;
@@ -29,19 +22,18 @@ public class BMGlyph
 
 	public int channel;
 
-	public List<Kerning> kerning;
+	public List<int> kerning;
 
 	public int GetKerning(int previousChar)
 	{
-		if (this.kerning != null)
+		if (kerning != null && previousChar != 0)
 		{
 			int i = 0;
-			for (int count = this.kerning.Count; i < count; i++)
+			for (int count = kerning.Count; i < count; i += 2)
 			{
-				Kerning kerning = this.kerning[i];
-				if (kerning.previousChar == previousChar)
+				if (kerning[i] == previousChar)
 				{
-					return kerning.amount;
+					return kerning[i + 1];
 				}
 			}
 		}
@@ -52,24 +44,18 @@ public class BMGlyph
 	{
 		if (kerning == null)
 		{
-			kerning = new List<Kerning>();
+			kerning = new List<int>();
 		}
-		for (int i = 0; i < kerning.Count; i++)
+		for (int i = 0; i < kerning.Count; i += 2)
 		{
-			if (kerning[i].previousChar == previousChar)
+			if (kerning[i] == previousChar)
 			{
-				Kerning value = kerning[i];
-				value.amount = amount;
-				kerning[i] = value;
+				kerning[i + 1] = amount;
 				return;
 			}
 		}
-		Kerning item = new Kerning
-		{
-			previousChar = previousChar,
-			amount = amount
-		};
-		kerning.Add(item);
+		kerning.Add(previousChar);
+		kerning.Add(amount);
 	}
 
 	public void Trim(int xMin, int yMin, int xMax, int yMax)

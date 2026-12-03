@@ -1,13 +1,16 @@
-using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using UnityEngine;
 
 public class BetterList<T>
 {
+	public delegate int CompareFunc(T left, T right);
+
 	public T[] buffer;
 
 	public int size;
 
+	[DebuggerHidden]
 	public T this[int i]
 	{
 		get
@@ -20,6 +23,7 @@ public class BetterList<T>
 		}
 	}
 
+	[DebuggerStepThrough]
 	public IEnumerator<T> GetEnumerator()
 	{
 		if (buffer != null)
@@ -87,7 +91,7 @@ public class BetterList<T>
 		{
 			AllocateMore();
 		}
-		if (index < size)
+		if (index > -1 && index < size)
 		{
 			for (int num = size; num > index; num--)
 			{
@@ -118,6 +122,22 @@ public class BetterList<T>
 		return false;
 	}
 
+	public int IndexOf(T item)
+	{
+		if (buffer == null)
+		{
+			return -1;
+		}
+		for (int i = 0; i < size; i++)
+		{
+			if (buffer[i].Equals(item))
+			{
+				return i;
+			}
+		}
+		return -1;
+	}
+
 	public bool Remove(T item)
 	{
 		if (buffer != null)
@@ -133,6 +153,7 @@ public class BetterList<T>
 					{
 						buffer[j] = buffer[j + 1];
 					}
+					buffer[size] = default(T);
 					return true;
 				}
 			}
@@ -142,7 +163,7 @@ public class BetterList<T>
 
 	public void RemoveAt(int index)
 	{
-		if (buffer != null && index < size)
+		if (buffer != null && index > -1 && index < size)
 		{
 			size--;
 			buffer[index] = default(T);
@@ -150,7 +171,19 @@ public class BetterList<T>
 			{
 				buffer[i] = buffer[i + 1];
 			}
+			buffer[size] = default(T);
 		}
+	}
+
+	public T Pop()
+	{
+		if (buffer != null && size != 0)
+		{
+			T result = buffer[--size];
+			buffer[size] = default(T);
+			return result;
+		}
+		return default(T);
 	}
 
 	public T[] ToArray()
@@ -159,20 +192,28 @@ public class BetterList<T>
 		return buffer;
 	}
 
-	public void Sort(Comparison<T> comparer)
+	[DebuggerHidden]
+	[DebuggerStepThrough]
+	public void Sort(CompareFunc comparer)
 	{
+		int num = 0;
+		int num2 = size - 1;
 		bool flag = true;
 		while (flag)
 		{
 			flag = false;
-			for (int i = 1; i < size; i++)
+			for (int i = num; i < num2; i++)
 			{
-				if (comparer(buffer[i - 1], buffer[i]) > 0)
+				if (comparer(buffer[i], buffer[i + 1]) > 0)
 				{
 					T val = buffer[i];
-					buffer[i] = buffer[i - 1];
-					buffer[i - 1] = val;
+					buffer[i] = buffer[i + 1];
+					buffer[i + 1] = val;
 					flag = true;
+				}
+				else if (!flag)
+				{
+					num = ((i != 0) ? (i - 1) : 0);
 				}
 			}
 		}

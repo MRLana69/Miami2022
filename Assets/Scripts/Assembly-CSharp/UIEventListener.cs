@@ -11,9 +11,7 @@ public class UIEventListener : MonoBehaviour
 
 	public delegate void VectorDelegate(GameObject go, Vector2 delta);
 
-	public delegate void StringDelegate(GameObject go, string text);
-
-	public delegate void ObjectDelegate(GameObject go, GameObject draggedObject);
+	public delegate void ObjectDelegate(GameObject go, GameObject obj);
 
 	public delegate void KeyCodeDelegate(GameObject go, KeyCode key);
 
@@ -33,17 +31,45 @@ public class UIEventListener : MonoBehaviour
 
 	public FloatDelegate onScroll;
 
+	public VoidDelegate onDragStart;
+
 	public VectorDelegate onDrag;
+
+	public VoidDelegate onDragOver;
+
+	public VoidDelegate onDragOut;
+
+	public VoidDelegate onDragEnd;
 
 	public ObjectDelegate onDrop;
 
-	public StringDelegate onInput;
-
 	public KeyCodeDelegate onKey;
+
+	public BoolDelegate onTooltip;
+
+	public bool needsActiveCollider = true;
+
+	private bool isColliderEnabled
+	{
+		get
+		{
+			if (!needsActiveCollider)
+			{
+				return true;
+			}
+			Collider component = GetComponent<Collider>();
+			if (component != null)
+			{
+				return component.enabled;
+			}
+			Collider2D component2 = GetComponent<Collider2D>();
+			return component2 != null && component2.enabled;
+		}
+	}
 
 	private void OnSubmit()
 	{
-		if (onSubmit != null)
+		if (isColliderEnabled && onSubmit != null)
 		{
 			onSubmit(base.gameObject);
 		}
@@ -51,7 +77,7 @@ public class UIEventListener : MonoBehaviour
 
 	private void OnClick()
 	{
-		if (onClick != null)
+		if (isColliderEnabled && onClick != null)
 		{
 			onClick(base.gameObject);
 		}
@@ -59,7 +85,7 @@ public class UIEventListener : MonoBehaviour
 
 	private void OnDoubleClick()
 	{
-		if (onDoubleClick != null)
+		if (isColliderEnabled && onDoubleClick != null)
 		{
 			onDoubleClick(base.gameObject);
 		}
@@ -67,7 +93,7 @@ public class UIEventListener : MonoBehaviour
 
 	private void OnHover(bool isOver)
 	{
-		if (onHover != null)
+		if (isColliderEnabled && onHover != null)
 		{
 			onHover(base.gameObject, isOver);
 		}
@@ -75,7 +101,7 @@ public class UIEventListener : MonoBehaviour
 
 	private void OnPress(bool isPressed)
 	{
-		if (onPress != null)
+		if (isColliderEnabled && onPress != null)
 		{
 			onPress(base.gameObject, isPressed);
 		}
@@ -83,7 +109,7 @@ public class UIEventListener : MonoBehaviour
 
 	private void OnSelect(bool selected)
 	{
-		if (onSelect != null)
+		if (isColliderEnabled && onSelect != null)
 		{
 			onSelect(base.gameObject, selected);
 		}
@@ -91,9 +117,17 @@ public class UIEventListener : MonoBehaviour
 
 	private void OnScroll(float delta)
 	{
-		if (onScroll != null)
+		if (isColliderEnabled && onScroll != null)
 		{
 			onScroll(base.gameObject, delta);
+		}
+	}
+
+	private void OnDragStart()
+	{
+		if (onDragStart != null)
+		{
+			onDragStart(base.gameObject);
 		}
 	}
 
@@ -105,28 +139,71 @@ public class UIEventListener : MonoBehaviour
 		}
 	}
 
+	private void OnDragOver()
+	{
+		if (isColliderEnabled && onDragOver != null)
+		{
+			onDragOver(base.gameObject);
+		}
+	}
+
+	private void OnDragOut()
+	{
+		if (isColliderEnabled && onDragOut != null)
+		{
+			onDragOut(base.gameObject);
+		}
+	}
+
+	private void OnDragEnd()
+	{
+		if (onDragEnd != null)
+		{
+			onDragEnd(base.gameObject);
+		}
+	}
+
 	private void OnDrop(GameObject go)
 	{
-		if (onDrop != null)
+		if (isColliderEnabled && onDrop != null)
 		{
 			onDrop(base.gameObject, go);
 		}
 	}
 
-	private void OnInput(string text)
-	{
-		if (onInput != null)
-		{
-			onInput(base.gameObject, text);
-		}
-	}
-
 	private void OnKey(KeyCode key)
 	{
-		if (onKey != null)
+		if (isColliderEnabled && onKey != null)
 		{
 			onKey(base.gameObject, key);
 		}
+	}
+
+	private void OnTooltip(bool show)
+	{
+		if (isColliderEnabled && onTooltip != null)
+		{
+			onTooltip(base.gameObject, show);
+		}
+	}
+
+	public void Clear()
+	{
+		onSubmit = null;
+		onClick = null;
+		onDoubleClick = null;
+		onHover = null;
+		onPress = null;
+		onSelect = null;
+		onScroll = null;
+		onDragStart = null;
+		onDrag = null;
+		onDragOver = null;
+		onDragOut = null;
+		onDragEnd = null;
+		onDrop = null;
+		onKey = null;
+		onTooltip = null;
 	}
 
 	public static UIEventListener Get(GameObject go)

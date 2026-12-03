@@ -1,16 +1,18 @@
+using System.Collections.Generic;
 using AnimationOrTween;
 using UnityEngine;
 
-[RequireComponent(typeof(Animation))]
 [AddComponentMenu("NGUI/Internal/Active Animation")]
-public class ActiveAnimation : IgnoreTimeScale
+public class ActiveAnimation : MonoBehaviour
 {
-	public delegate void OnFinished(ActiveAnimation anim);
+	public static ActiveAnimation current;
 
-	public OnFinished onFinished;
+	public List<EventDelegate> onFinished = new List<EventDelegate>();
 
+	[HideInInspector]
 	public GameObject eventReceiver;
 
+	[HideInInspector]
 	public string callWhenFinished;
 
 	private Animation mAnim;
@@ -21,40 +23,158 @@ public class ActiveAnimation : IgnoreTimeScale
 
 	private bool mNotify;
 
+	private Animator mAnimator;
+
+	private string mClip = string.Empty;
+
+	private float playbackTime
+	{
+		get
+		{
+			return Mathf.Clamp01(mAnimator.GetCurrentAnimatorStateInfo(0).normalizedTime);
+		}
+	}
+
+	public bool isPlaying
+	{
+		get
+		{
+			if (mAnim == null)
+			{
+				if (mAnimator != null)
+				{
+					if (mLastDirection == Direction.Reverse)
+					{
+						if (playbackTime == 0f)
+						{
+							return false;
+						}
+					}
+					else if (playbackTime == 1f)
+					{
+						return false;
+					}
+					return true;
+				}
+				return false;
+			}
+			foreach (AnimationState item in mAnim)
+			{
+				if (!mAnim.IsPlaying(item.name))
+				{
+					continue;
+				}
+				if (mLastDirection == Direction.Forward)
+				{
+					if (!(item.time < item.length))
+					{
+						continue;
+					}
+					return true;
+				}
+				if (mLastDirection == Direction.Reverse)
+				{
+					if (!(item.time > 0f))
+					{
+						continue;
+					}
+					return true;
+				}
+				return true;
+			}
+			return false;
+		}
+	}
+
+	public void Finish()
+	{
+		if (mAnim != null)
+		{
+			foreach (AnimationState item in mAnim)
+			{
+				if (mLastDirection == Direction.Forward)
+				{
+					item.time = item.length;
+				}
+				else if (mLastDirection == Direction.Reverse)
+				{
+					item.time = 0f;
+				}
+			}
+			mAnim.Sample();
+		}
+		else if (mAnimator != null)
+		{
+			mAnimator.Play(mClip, 0, (mLastDirection != Direction.Forward) ? 0f : 1f);
+		}
+	}
+
 	public void Reset()
 	{
-		if (!(mAnim != null))
+		if (mAnim != null)
 		{
+			foreach (AnimationState item in mAnim)
+			{
+				if (mLastDirection == Direction.Reverse)
+				{
+					item.time = item.length;
+				}
+				else if (mLastDirection == Direction.Forward)
+				{
+					item.time = 0f;
+				}
+			}
 			return;
 		}
-		foreach (AnimationState item in mAnim)
+		if (mAnimator != null)
 		{
-			if (mLastDirection == Direction.Reverse)
-			{
-				item.time = item.length;
-			}
-			else if (mLastDirection == Direction.Forward)
-			{
-				item.time = 0f;
-			}
+			mAnimator.Play(mClip, 0, (mLastDirection != Direction.Reverse) ? 0f : 1f);
+		}
+	}
+
+	private void Start()
+	{
+		if (eventReceiver != null && EventDelegate.IsValid(onFinished))
+		{
+			eventReceiver = null;
+			callWhenFinished = null;
 		}
 	}
 
 	private void Update()
 	{
-		float num = UpdateRealTimeDelta();
-		if (num == 0f)
+		float deltaTime = RealTime.deltaTime;
+		if (deltaTime == 0f)
 		{
 			return;
 		}
-		if (mAnim != null)
+		if (mAnimator != null)
 		{
+			mAnimator.Update((mLastDirection != Direction.Reverse) ? deltaTime : (0f - deltaTime));
+			if (isPlaying)
+			{
+				return;
+			}
+			mAnimator.enabled = false;
+			base.enabled = false;
+		}
+		else
+		{
+			if (!(mAnim != null))
+			{
+				base.enabled = false;
+				return;
+			}
 			bool flag = false;
 			foreach (AnimationState item in mAnim)
 			{
-				float num2 = item.speed * num;
-				item.time += num2;
-				if (num2 < 0f)
+				if (!mAnim.IsPlaying(item.name))
+				{
+					continue;
+				}
+				float num = item.speed * deltaTime;
+				item.time += num;
+				if (num < 0f)
 				{
 					if (item.time > 0f)
 					{
@@ -80,71 +200,82 @@ public class ActiveAnimation : IgnoreTimeScale
 				return;
 			}
 			base.enabled = false;
-			if (mNotify)
-			{
-				mNotify = false;
-				if (onFinished != null)
-				{
-					onFinished(this);
-				}
-				if (eventReceiver != null && !string.IsNullOrEmpty(callWhenFinished))
-				{
-					eventReceiver.SendMessage(callWhenFinished, this, SendMessageOptions.DontRequireReceiver);
-				}
-				if (mDisableDirection != Direction.Toggle && mLastDirection == mDisableDirection)
-				{
-					NGUITools.SetActive(base.gameObject, false);
-				}
-			}
 		}
-		else
+		if (!mNotify)
 		{
-			base.enabled = false;
+			return;
+		}
+		mNotify = false;
+		if (current == null)
+		{
+			current = this;
+			EventDelegate.Execute(onFinished);
+			if (eventReceiver != null && !string.IsNullOrEmpty(callWhenFinished))
+			{
+				eventReceiver.SendMessage(callWhenFinished, SendMessageOptions.DontRequireReceiver);
+			}
+			current = null;
+		}
+		if (mDisableDirection != Direction.Toggle && mLastDirection == mDisableDirection)
+		{
+			NGUITools.SetActive(base.gameObject, false);
 		}
 	}
 
 	private void Play(string clipName, Direction playDirection)
 	{
-		if (!(mAnim != null))
-		{
-			return;
-		}
-		base.enabled = true;
-		mAnim.enabled = false;
 		if (playDirection == Direction.Toggle)
 		{
 			playDirection = ((mLastDirection != Direction.Forward) ? Direction.Forward : Direction.Reverse);
 		}
-		if (string.IsNullOrEmpty(clipName))
+		if (mAnim != null)
 		{
-			if (!mAnim.isPlaying)
+			base.enabled = true;
+			mAnim.enabled = false;
+			if (string.IsNullOrEmpty(clipName))
 			{
-				mAnim.Play();
-			}
-		}
-		else if (!mAnim.IsPlaying(clipName))
-		{
-			mAnim.Play(clipName);
-		}
-		foreach (AnimationState item in mAnim)
-		{
-			if (string.IsNullOrEmpty(clipName) || item.name == clipName)
-			{
-				float num = Mathf.Abs(item.speed);
-				item.speed = num * (float)playDirection;
-				if (playDirection == Direction.Reverse && item.time == 0f)
+				if (!mAnim.isPlaying)
 				{
-					item.time = item.length;
-				}
-				else if (playDirection == Direction.Forward && item.time == item.length)
-				{
-					item.time = 0f;
+					mAnim.Play();
 				}
 			}
+			else if (!mAnim.IsPlaying(clipName))
+			{
+				mAnim.Play(clipName);
+			}
+			foreach (AnimationState item in mAnim)
+			{
+				if (string.IsNullOrEmpty(clipName) || item.name == clipName)
+				{
+					float num = Mathf.Abs(item.speed);
+					item.speed = num * (float)playDirection;
+					if (playDirection == Direction.Reverse && item.time == 0f)
+					{
+						item.time = item.length;
+					}
+					else if (playDirection == Direction.Forward && item.time == item.length)
+					{
+						item.time = 0f;
+					}
+				}
+			}
+			mLastDirection = playDirection;
+			mNotify = true;
+			mAnim.Sample();
 		}
-		mLastDirection = playDirection;
-		mNotify = true;
-		mAnim.Sample();
+		else if (mAnimator != null)
+		{
+			if (base.enabled && isPlaying && mClip == clipName)
+			{
+				mLastDirection = playDirection;
+				return;
+			}
+			base.enabled = true;
+			mNotify = true;
+			mLastDirection = playDirection;
+			mClip = clipName;
+			mAnimator.Play(mClip, 0, (playDirection != Direction.Forward) ? 1f : 0f);
+		}
 	}
 
 	public static ActiveAnimation Play(Animation anim, string clipName, Direction playDirection, EnableCondition enableBeforePlay, DisableCondition disableCondition)
@@ -170,10 +301,16 @@ public class ActiveAnimation : IgnoreTimeScale
 		}
 		activeAnimation.mAnim = anim;
 		activeAnimation.mDisableDirection = (Direction)disableCondition;
-		activeAnimation.eventReceiver = null;
-		activeAnimation.callWhenFinished = null;
-		activeAnimation.onFinished = null;
+		activeAnimation.onFinished.Clear();
 		activeAnimation.Play(clipName, playDirection);
+		if (activeAnimation.mAnim != null)
+		{
+			activeAnimation.mAnim.Sample();
+		}
+		else if (activeAnimation.mAnimator != null)
+		{
+			activeAnimation.mAnimator.Update(0f);
+		}
 		return activeAnimation;
 	}
 
@@ -185,5 +322,41 @@ public class ActiveAnimation : IgnoreTimeScale
 	public static ActiveAnimation Play(Animation anim, Direction playDirection)
 	{
 		return Play(anim, null, playDirection, EnableCondition.DoNothing, DisableCondition.DoNotDisable);
+	}
+
+	public static ActiveAnimation Play(Animator anim, string clipName, Direction playDirection, EnableCondition enableBeforePlay, DisableCondition disableCondition)
+	{
+		if (enableBeforePlay != EnableCondition.IgnoreDisabledState && !NGUITools.GetActive(anim.gameObject))
+		{
+			if (enableBeforePlay != EnableCondition.EnableThenPlay)
+			{
+				return null;
+			}
+			NGUITools.SetActive(anim.gameObject, true);
+			UIPanel[] componentsInChildren = anim.gameObject.GetComponentsInChildren<UIPanel>();
+			int i = 0;
+			for (int num = componentsInChildren.Length; i < num; i++)
+			{
+				componentsInChildren[i].Refresh();
+			}
+		}
+		ActiveAnimation activeAnimation = anim.GetComponent<ActiveAnimation>();
+		if (activeAnimation == null)
+		{
+			activeAnimation = anim.gameObject.AddComponent<ActiveAnimation>();
+		}
+		activeAnimation.mAnimator = anim;
+		activeAnimation.mDisableDirection = (Direction)disableCondition;
+		activeAnimation.onFinished.Clear();
+		activeAnimation.Play(clipName, playDirection);
+		if (activeAnimation.mAnim != null)
+		{
+			activeAnimation.mAnim.Sample();
+		}
+		else if (activeAnimation.mAnimator != null)
+		{
+			activeAnimation.mAnimator.Update(0f);
+		}
+		return activeAnimation;
 	}
 }

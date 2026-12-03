@@ -3,33 +3,53 @@ using UnityEngine;
 
 public class KeyframeBehaviour : MonoBehaviour
 {
-	public Animation TargetAnimation;
+	private Animation TargetAnimation;
 
-	public List<ParticleSystem> TargetObjects;
+	public ParticleSystem[] TargetObjects;
 
 	public List<KeyFrameAction> Actions;
 
-	private void Start()
+	public void Initialize()
 	{
+		TargetAnimation = base.gameObject.GetComponentInChildren<Animation>();
+		TargetAnimation.gameObject.GetComponent<AnimationEventBroadcaster>().SendDoKeyframeAnimation += DoKeyframeAnimation;
 		int num = 0;
 		foreach (KeyFrameAction action in Actions)
 		{
-			AnimationEvent animationEvent = new AnimationEvent();
-			animationEvent.messageOptions = SendMessageOptions.RequireReceiver;
-			animationEvent.time = (float)action.KeyFrame / TargetAnimation[action.clip].clip.frameRate;
-			animationEvent.intParameter = num;
-			animationEvent.functionName = "DoKeyframeAnimation";
-			TargetAnimation[action.clip].clip.AddEvent(animationEvent);
+			if (TargetAnimation[action.clip] != null)
+			{
+				AnimationEvent animationEvent = new AnimationEvent();
+				animationEvent.messageOptions = SendMessageOptions.RequireReceiver;
+				if (TargetAnimation[action.clip] != null)
+				{
+					animationEvent.time = (float)action.KeyFrame / TargetAnimation[action.clip].clip.frameRate;
+				}
+				animationEvent.intParameter = num;
+				animationEvent.functionName = "DoKeyframeAnimation";
+				Globals.TryAddAnimationEvent(TargetAnimation, action.clip, animationEvent);
+			}
 			num++;
 		}
 	}
 
-	public void DoKeyframeAnimation(int soundIndex)
+	private void DoKeyframeAnimation(int soundIndex)
 	{
-		KeyFrameAction info = Actions[soundIndex];
-		TargetObjects.ForEach(delegate(ParticleSystem t)
+		KeyFrameAction keyFrameAction = Actions[soundIndex];
+		if (TargetObjects == null)
 		{
-			t.enableEmission = info.state;
-		});
+			return;
+		}
+		ParticleSystem[] targetObjects = TargetObjects;
+		foreach (ParticleSystem particleSystem in targetObjects)
+		{
+			if (keyFrameAction.state)
+			{
+				particleSystem.Play();
+			}
+			else
+			{
+				particleSystem.Stop();
+			}
+		}
 	}
 }

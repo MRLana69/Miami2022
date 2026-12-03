@@ -2,55 +2,62 @@
 %TAG !u! tag:unity3d.com,2011:
 --- !u!78 &1
 TagManager:
+  serializedVersion: 2
   tags:
   - HitMovingTrain
-  - JumpTrain
-  - DodgeTrain
   - RollBarrier
   - JumpBarrier
-  - HitBarrier
   - HitTrain
   - Ground
   - Station
   - Subway
-  - 
-  - 
-  - 
-  - 
-  - 
-  - 
-  - 
+  - TrackEvent
+  - Stumble
   - JumpHighBarrier
+  - Pickup
+  - HitTrainRamp
+  - HitBarrierStandard
+  - HitBarrierJump
+  - HitBarrierRoll
+  - HitPillar
+  - HitGates
+  - HitStationPlatform
+  - HitBlocker
+  - TrackEventTrigger
+  layers:
+  - Default
+  - TransparentFX
+  - Ignore Raycast
   - 
-  Builtin Layer 0: Default
-  Builtin Layer 1: TransparentFX
-  Builtin Layer 2: Ignore Raycast
-  Builtin Layer 3:
-  Builtin Layer 4: Water
-  Builtin Layer 5:
-  Builtin Layer 6:
-  Builtin Layer 7:
-  User Layer 8: Clouds
-  User Layer 9:
-  User Layer 10: Hit
-  User Layer 11: Character
-  User Layer 12: Background
-  User Layer 13: HitBounceOnly
-  User Layer 14: Guard
-  User Layer 15: Particles
-  User Layer 16: KeepOnHoverboard
-  User Layer 17: TutorialTrigger
-  User Layer 18:
-  User Layer 19:
-  User Layer 20:
-  User Layer 21:
-  User Layer 22:
-  User Layer 23:
-  User Layer 24:
-  User Layer 25:
-  User Layer 26:
-  User Layer 27: LoadScreenLayer
-  User Layer 28: 2DOVERLAY
-  User Layer 29: 3DCLIP
-  User Layer 30: 2DGUI
-  User Layer 31: 3DGUI
+  - Water
+  - UI
+  - 
+  - 
+  - Clouds
+  - Ramp
+  - Hit
+  - Character
+  - Background
+  - RENDERTEXTURE
+  - Guard
+  - Particles
+  - Unremovable
+  - TutorialTrigger
+  - TrackEvent
+  - TrackEventTrigger
+  - Pickup
+  - SkateparkSetPiece
+  - Coin
+  - 
+  - 3DOverlay
+  - CELEBRATION
+  - 2DOVERLAYCLIP
+  - LoadScreenLayer
+  - 2DOVERLAY
+  - 3DCLIP
+  - 2DGUI
+  - 3DGUI
+  m_SortingLayers:
+  - name: Default
+    uniqueID: 0
+    locked: 0

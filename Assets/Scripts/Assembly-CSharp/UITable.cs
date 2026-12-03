@@ -1,73 +1,139 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-[ExecuteInEditMode]
 [AddComponentMenu("NGUI/Interaction/Table")]
-public class UITable : MonoBehaviour
+public class UITable : UIWidgetContainer
 {
+	public delegate void OnReposition();
+
 	public enum Direction
 	{
 		Down = 0,
 		Up = 1
 	}
 
-	public delegate void OnReposition();
+	public enum Sorting
+	{
+		None = 0,
+		Alphabetic = 1,
+		Horizontal = 2,
+		Vertical = 3,
+		Custom = 4
+	}
 
 	public int columns;
 
 	public Direction direction;
 
-	public Vector2 padding = Vector2.zero;
+	public Sorting sorting;
 
-	public bool sorted;
+	public UIWidget.Pivot pivot;
+
+	public UIWidget.Pivot cellAlignment;
 
 	public bool hideInactive = true;
 
-	public bool repositionNow;
-
 	public bool keepWithinPanel;
+
+	public Vector2 padding = Vector2.zero;
 
 	public OnReposition onReposition;
 
-	private UIPanel mPanel;
+	public Comparison<Transform> onCustomSort;
 
-	private UIDraggablePanel mDrag;
+	protected UIPanel mPanel;
 
-	private bool mStarted;
+	protected bool mInitDone;
 
-	private List<Transform> mChildren = new List<Transform>();
+	protected bool mReposition;
 
-	public List<Transform> children
+	public bool repositionNow
 	{
-		get
+		set
 		{
-			if (mChildren.Count == 0)
+			if (value)
 			{
-				Transform transform = base.transform;
-				mChildren.Clear();
-				for (int i = 0; i < transform.childCount; i++)
-				{
-					Transform child = transform.GetChild(i);
-					if ((bool)child && (bool)child.gameObject && (!hideInactive || NGUITools.GetActive(child.gameObject)))
-					{
-						mChildren.Add(child);
-					}
-				}
-				if (sorted)
-				{
-					mChildren.Sort(SortByName);
-				}
+				mReposition = true;
+				base.enabled = true;
 			}
-			return mChildren;
 		}
 	}
 
-	public static int SortByName(Transform a, Transform b)
+	public List<Transform> GetChildList()
 	{
-		return string.Compare(a.name, b.name);
+		Transform transform = base.transform;
+		List<Transform> list = new List<Transform>();
+		for (int i = 0; i < transform.childCount; i++)
+		{
+			Transform child = transform.GetChild(i);
+			if (!hideInactive || ((bool)child && NGUITools.GetActive(child.gameObject)))
+			{
+				list.Add(child);
+			}
+		}
+		if (sorting != Sorting.None)
+		{
+			if (sorting == Sorting.Alphabetic)
+			{
+				list.Sort(UIGrid.SortByName);
+			}
+			else if (sorting == Sorting.Horizontal)
+			{
+				list.Sort(UIGrid.SortHorizontal);
+			}
+			else if (sorting == Sorting.Vertical)
+			{
+				list.Sort(UIGrid.SortVertical);
+			}
+			else if (onCustomSort != null)
+			{
+				list.Sort(onCustomSort);
+			}
+			else
+			{
+				Sort(list);
+			}
+		}
+		return list;
 	}
 
-	private void RepositionVariableSize(List<Transform> children)
+	protected virtual void Sort(List<Transform> list)
+	{
+		list.Sort(UIGrid.SortByName);
+	}
+
+	protected virtual void Start()
+	{
+		Init();
+		Reposition();
+		base.enabled = false;
+	}
+
+	protected virtual void Init()
+	{
+		mInitDone = true;
+		mPanel = NGUITools.FindInParents<UIPanel>(base.gameObject);
+	}
+
+	protected virtual void LateUpdate()
+	{
+		if (mReposition)
+		{
+			Reposition();
+		}
+		base.enabled = false;
+	}
+
+	private void OnValidate()
+	{
+		if (!Application.isPlaying && NGUITools.GetActive(this))
+		{
+			Reposition();
+		}
+	}
+
+	protected void RepositionVariableSize(List<Transform> children)
 	{
 		float num = 0f;
 		float num2 = 0f;
@@ -78,12 +144,10 @@ public class UITable : MonoBehaviour
 		Bounds[] array3 = new Bounds[num3];
 		int num5 = 0;
 		int num6 = 0;
-		int i = 0;
-		for (int count = children.Count; i < count; i++)
+		foreach (Transform child in GetChildList())
 		{
-			Transform transform = children[i];
-			Bounds bounds = NGUIMath.CalculateRelativeWidgetBounds(transform);
-			Vector3 localScale = transform.localScale;
+			Bounds bounds = NGUIMath.CalculateRelativeWidgetBounds(child, !hideInactive);
+			Vector3 localScale = child.localScale;
 			bounds.min = Vector3.Scale(bounds.min, localScale);
 			bounds.max = Vector3.Scale(bounds.max, localScale);
 			array[num6, num5] = bounds;
@@ -97,28 +161,27 @@ public class UITable : MonoBehaviour
 		}
 		num5 = 0;
 		num6 = 0;
-		int j = 0;
-		for (int count2 = children.Count; j < count2; j++)
+		Vector2 pivotOffset = NGUIMath.GetPivotOffset(cellAlignment);
+		foreach (Transform child2 in GetChildList())
 		{
-			Transform transform2 = children[j];
 			Bounds bounds2 = array[num6, num5];
 			Bounds bounds3 = array2[num5];
 			Bounds bounds4 = array3[num6];
-			Vector3 localPosition = transform2.localPosition;
+			Vector3 localPosition = child2.localPosition;
 			localPosition.x = num + bounds2.extents.x - bounds2.center.x;
-			localPosition.x += bounds2.min.x - bounds3.min.x + padding.x;
+			localPosition.x -= Mathf.Lerp(0f, bounds2.max.x - bounds2.min.x - bounds3.max.x + bounds3.min.x, pivotOffset.x) - padding.x;
 			if (direction == Direction.Down)
 			{
 				localPosition.y = 0f - num2 - bounds2.extents.y - bounds2.center.y;
-				localPosition.y += (bounds2.max.y - bounds2.min.y - bounds4.max.y + bounds4.min.y) * 0.5f - padding.y;
+				localPosition.y += Mathf.Lerp(bounds2.max.y - bounds2.min.y - bounds4.max.y + bounds4.min.y, 0f, pivotOffset.y) - padding.y;
 			}
 			else
 			{
 				localPosition.y = num2 + bounds2.extents.y - bounds2.center.y;
-				localPosition.y += (bounds2.max.y - bounds2.min.y - bounds4.max.y + bounds4.min.y) * 0.5f - padding.y;
+				localPosition.y -= Mathf.Lerp(0f, bounds2.max.y - bounds2.min.y - bounds4.max.y + bounds4.min.y, pivotOffset.y) - padding.y;
 			}
-			num += bounds3.max.x - bounds3.min.x + padding.x * 2f;
-			transform2.localPosition = localPosition;
+			num += bounds3.size.x + padding.x * 2f;
+			child2.localPosition = localPosition;
 			if (++num5 >= columns && columns > 0)
 			{
 				num5 = 0;
@@ -127,56 +190,60 @@ public class UITable : MonoBehaviour
 				num2 += bounds4.size.y + padding.y * 2f;
 			}
 		}
-	}
-
-	public void Reposition()
-	{
-		if (mStarted)
+		if (pivot == UIWidget.Pivot.TopLeft)
 		{
-			Transform target = base.transform;
-			mChildren.Clear();
-			List<Transform> list = children;
-			if (list.Count > 0)
-			{
-				RepositionVariableSize(list);
-			}
-			if (mDrag != null)
-			{
-				mDrag.UpdateScrollbars(true);
-				mDrag.RestrictWithinBounds(true);
-			}
-			else if (mPanel != null)
-			{
-				mPanel.ConstrainTargetToBounds(target, true);
-			}
-			if (onReposition != null)
-			{
-				onReposition();
-			}
+			return;
 		}
-		else
+		pivotOffset = NGUIMath.GetPivotOffset(pivot);
+		Bounds bounds5 = NGUIMath.CalculateRelativeWidgetBounds(base.transform);
+		float num7 = Mathf.Lerp(0f, bounds5.size.x, pivotOffset.x);
+		float num8 = Mathf.Lerp(0f - bounds5.size.y, 0f, pivotOffset.y);
+		foreach (Transform child3 in GetChildList())
 		{
-			repositionNow = true;
+			SpringPosition component = child3.GetComponent<SpringPosition>();
+			if (component != null)
+			{
+				component.enabled = false;
+				component.target.x -= num7;
+				component.target.y -= num8;
+				component.enabled = true;
+			}
+			else
+			{
+				Vector3 localPosition2 = child3.localPosition;
+				localPosition2.x -= num7;
+				localPosition2.y -= num8;
+				child3.localPosition = localPosition2;
+			}
 		}
 	}
 
-	private void Start()
+	[ContextMenu("Execute")]
+	public virtual void Reposition()
 	{
-		mStarted = true;
-		if (keepWithinPanel)
+		if (Application.isPlaying && !mInitDone && NGUITools.GetActive(this))
 		{
-			mPanel = NGUITools.FindInParents<UIPanel>(base.gameObject);
-			mDrag = NGUITools.FindInParents<UIDraggablePanel>(base.gameObject);
+			Init();
 		}
-		Reposition();
-	}
-
-	private void LateUpdate()
-	{
-		if (repositionNow)
+		mReposition = false;
+		Transform target = base.transform;
+		List<Transform> childList = GetChildList();
+		if (childList.Count > 0)
 		{
-			repositionNow = false;
-			Reposition();
+			RepositionVariableSize(childList);
+		}
+		if (keepWithinPanel && mPanel != null)
+		{
+			mPanel.ConstrainTargetToBounds(target, true);
+			UIScrollView component = mPanel.GetComponent<UIScrollView>();
+			if (component != null)
+			{
+				component.UpdateScrollbars(true);
+			}
+		}
+		if (onReposition != null)
+		{
+			onReposition();
 		}
 	}
 }

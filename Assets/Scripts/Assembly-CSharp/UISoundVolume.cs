@@ -4,17 +4,15 @@ using UnityEngine;
 [AddComponentMenu("NGUI/Interaction/Sound Volume")]
 public class UISoundVolume : MonoBehaviour
 {
-	private UISlider mSlider;
-
 	private void Awake()
 	{
-		mSlider = GetComponent<UISlider>();
-		mSlider.sliderValue = NGUITools.soundVolume;
-		mSlider.eventReceiver = base.gameObject;
+		UISlider component = GetComponent<UISlider>();
+		component.value = NGUITools.soundVolume;
+		EventDelegate.Add(component.onChange, OnChange);
 	}
 
-	private void OnSliderChange(float val)
+	private void OnChange()
 	{
-		NGUITools.soundVolume = val;
+		NGUITools.soundVolume = UIProgressBar.current.value;
 	}
 }

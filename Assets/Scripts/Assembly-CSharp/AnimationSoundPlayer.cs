@@ -9,6 +9,10 @@ public class AnimationSoundPlayer : MonoBehaviour
 
 	private static List<string> nodesInitialized = new List<string>();
 
+	private int nextAudioClipIndex;
+
+	private List<KeyFrameAudio> AudioClipsInitialized = new List<KeyFrameAudio>();
+
 	private void Start()
 	{
 		if (nodesInitialized.IndexOf(base.name) != -1)
@@ -16,29 +20,42 @@ public class AnimationSoundPlayer : MonoBehaviour
 			return;
 		}
 		nodesInitialized.Add(base.name);
-		int num = 0;
 		foreach (KeyFrameAudio audioClip in AudioClips)
 		{
-			AnimationEvent animationEvent = new AnimationEvent();
-			animationEvent.messageOptions = SendMessageOptions.RequireReceiver;
-			animationEvent.time = (float)audioClip.KeyFrame / TargetAnimation[audioClip.clip].clip.frameRate;
-			animationEvent.intParameter = num;
+			Add(audioClip);
+		}
+	}
+
+	public void Add(KeyFrameAudio key)
+	{
+		AnimationEvent animationEvent = new AnimationEvent();
+		animationEvent.messageOptions = SendMessageOptions.RequireReceiver;
+		if (TargetAnimation[key.clip] != null && TargetAnimation[key.clip].clip != null)
+		{
+			animationEvent.time = (float)key.KeyFrame / TargetAnimation[key.clip].clip.frameRate;
+			animationEvent.intParameter = nextAudioClipIndex;
 			animationEvent.functionName = "PlayKeyframeAnimation";
-			TargetAnimation[audioClip.clip].clip.AddEvent(animationEvent);
-			num++;
+			if (Globals.TryAddAnimationEvent(TargetAnimation, key.clip, animationEvent))
+			{
+				nextAudioClipIndex++;
+				AudioClipsInitialized.Add(key);
+			}
 		}
 	}
 
 	public virtual void PlayKeyframeAnimation(int soundIndex)
 	{
-		KeyFrameAudio keyFrameAudio = AudioClips[soundIndex];
-		if (keyFrameAudio.Callback != null)
+		if (soundIndex < AudioClipsInitialized.Count)
 		{
-			keyFrameAudio.Callback(keyFrameAudio);
-		}
-		else
-		{
-			So.Instance.playSound(AudioClips[soundIndex].Audio);
+			KeyFrameAudio keyFrameAudio = AudioClipsInitialized[soundIndex];
+			if (keyFrameAudio.Callback != null)
+			{
+				keyFrameAudio.Callback(keyFrameAudio);
+			}
+			else
+			{
+				So.Instance.playSound(keyFrameAudio.Audio);
+			}
 		}
 	}
 }
