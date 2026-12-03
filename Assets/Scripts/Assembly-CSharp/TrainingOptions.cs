@@ -331,7 +331,7 @@ public static class TrainingOptions
 	// Interface, personagem e resolução continuam iguais.
 	public static void ApplyGraphics()
 	{
-		QualitySettings.globalTextureMipmapLimit = 0;
+		QualitySettings.masterTextureLimit = 0;
 	}
 
 	// Ícones do atlas têm tamanhos diferentes; deixa todos do tamanho dos ícones de música/som.
