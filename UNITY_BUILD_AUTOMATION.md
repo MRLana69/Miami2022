@@ -2,8 +2,16 @@
 
 Editor version configured for this project:
 
-- Unity 2020.3.48f1 (LTS)
+- Unity 2020.3.49f1 (LTS)
 
-Use the exact editor version `2020.3.48f1` in Unity Build Automation. The project was originally marked as Unity 2022.3.62f3; this change updates the editor marker for the 2020.3 LTS build target.
+The build log confirmed that Unity Build Automation mounts and runs exactly `2020.3.49f1`.
 
-Note: Unity does not officially support downgrading a project. If the build agent reports package incompatibilities, resolve or downgrade the affected packages in `Packages/manifest.json` and regenerate `Packages/packages-lock.json` using Unity 2020.3.48f1.
+## Unity 2020 package compatibility
+
+`com.unity.ai.navigation` is pinned to `1.0.0-exp.4`. The former `1.1.6` package requires Unity 2022.3 LTS and caused this Unity 2020 compiler error:
+
+```text
+NavMeshSurface.cs(651,31): error CS0103: The name 'PrefabStageUtility' does not exist in the current context
+```
+
+The lockfile was updated together with `Packages/manifest.json` so the Build Automation agent resolves the compatible package version.
